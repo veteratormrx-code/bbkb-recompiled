@@ -82,6 +82,9 @@ fun PredictionsSuggestionsScreen(
     var searchSuggestions by remember {
         mutableStateOf(prefs.getBoolean("pref_search_suggestions", true))
     }
+    var uriSuggestions by remember {
+        mutableStateOf(prefs.getBoolean("pref_uri_suggestions", true))
+    }
     var savedEmails by remember {
         mutableStateOf(SavedEmails.isEnabled(context))
     }
@@ -185,6 +188,17 @@ fun PredictionsSuggestionsScreen(
                     onCheckedChange = { newValue ->
                         searchSuggestions = newValue
                         prefs.edit().putBoolean("pref_search_suggestions", newValue).apply()
+                    }
+                )
+                SwitchPreference(
+                    title = context.getString(R.string.settings_uri_suggestions_title),
+                    icon = ImageVector.vectorResource(R.drawable.ic_settings_prediction),
+                    summary = context.getString(R.string.settings_uri_suggestions_summary),
+                    checked = uriSuggestions,
+                    modifier = Modifier.settingsSearchAnchor("pref_uri_suggestions"),
+                    onCheckedChange = { newValue ->
+                        uriSuggestions = newValue
+                        prefs.edit().putBoolean("pref_uri_suggestions", newValue).apply()
                     }
                 )
             }

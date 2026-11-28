@@ -753,6 +753,11 @@ public final class SettingsManager implements SharedPreferences.OnSharedPreferen
         return sharedPreferences.getBoolean("pref_search_suggestions", true);
     }
 
+    /** Dictionary words in the address bar. On until the user turns it off. The address is not learned. */
+    public static boolean isUriSuggestionsEnabled(SharedPreferences sharedPreferences) {
+        return sharedPreferences.getBoolean("pref_uri_suggestions", true);
+    }
+
     public static boolean isVoiceInputUseInputLanguage(SharedPreferences sharedPreferences) {
         return sharedPreferences.getBoolean("voice_input_use_input_language", true);
     }

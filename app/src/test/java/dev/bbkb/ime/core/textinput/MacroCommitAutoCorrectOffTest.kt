@@ -71,13 +71,20 @@ class MacroCommitAutoCorrectOffTest {
      * A real [EditorCapabilities] for [inputType], since the editor gate is the predicate it computes.
      * [forceSuggestions] is the user's "Force suggestions" override.
      */
-    private fun editorCaps(inputType: Int, forceSuggestions: Boolean = false): EditorCapabilities =
+    private fun editorCaps(
+        inputType: Int,
+        forceSuggestions: Boolean = false,
+        uriSuggestions: Boolean = false,
+    ): EditorCapabilities =
         EditorCapabilities(
             EditorInfo().apply { this.inputType = inputType; packageName = "com.example.app" },
             /* allowsAppSpecifiedCompletions = */ false,
             /* keyboardPackageName = */ "dev.bbkb.ime.debug",
             Locale.US,
             forceSuggestions,
+            /* searchSuggestionsEnabled = */ true,
+            /* savedEmailsEnabled = */ false,
+            uriSuggestions,
         )
 
     /** An ordinary message field: multi-line text, suggestions allowed. */
@@ -277,6 +284,21 @@ class MacroCommitAutoCorrectOffTest {
             settings(
                 autoCorrect = false,
                 caps = editorCaps(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI),
+            ),
+        )
+        assertEquals("bb ", committed())
+    }
+
+    @Test
+    fun separator_macro_doesNotExpand_inUriField_whenAddressBarSuggestionsAreOn() {
+        armComposing("bb", "BlackBerry", KIND_SUBSTITUTION)
+        separator(
+            settings(
+                autoCorrect = false,
+                caps = editorCaps(
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+                    uriSuggestions = true,
+                ),
             ),
         )
         assertEquals("bb ", committed())

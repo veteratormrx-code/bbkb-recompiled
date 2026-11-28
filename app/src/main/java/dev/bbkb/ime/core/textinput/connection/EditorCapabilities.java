@@ -51,6 +51,12 @@ public final class EditorCapabilities {
     /** A search or filter field whose dictionary words the user has left on. */
     public final boolean dictionarySearch;
 
+    /**
+     * An address bar ({@code TYPE_TEXT_VARIATION_URI}) whose dictionary words the user has left on.
+     * The typed address is not corrected or learned; a picked word is inserted as typed.
+     */
+    public final boolean uriQuery;
+
     /** An email field that may offer the user's saved addresses. Dictionary words stay off. */
     public final boolean savedEmailSuggestions;
 
@@ -72,7 +78,7 @@ public final class EditorCapabilities {
      * @param forceSuggestions    the "Force suggestions" setting: overrides a no-suggestions field (not passwords)
      */
     public EditorCapabilities(EditorInfo editorInfo, boolean allowsAppSpecifiedCompletions, String keyboardPackageName, Locale locale, boolean forceSuggestions) {
-        this(editorInfo, allowsAppSpecifiedCompletions, keyboardPackageName, locale, forceSuggestions, true, false);
+        this(editorInfo, allowsAppSpecifiedCompletions, keyboardPackageName, locale, forceSuggestions, true, false, false);
     }
 
     /**
@@ -80,6 +86,15 @@ public final class EditorCapabilities {
      * @param savedEmailsEnabled       the "My email addresses" setting. Off by default.
      */
     public EditorCapabilities(EditorInfo editorInfo, boolean allowsAppSpecifiedCompletions, String keyboardPackageName, Locale locale, boolean forceSuggestions, boolean searchSuggestionsEnabled, boolean savedEmailsEnabled) {
+        this(editorInfo, allowsAppSpecifiedCompletions, keyboardPackageName, locale, forceSuggestions, searchSuggestionsEnabled, savedEmailsEnabled, false);
+    }
+
+    /**
+     * @param searchSuggestionsEnabled the "Suggestions in search" setting. Off hides dictionary words; search still does not autocorrect or learn.
+     * @param savedEmailsEnabled       the "My email addresses" setting. Off by default.
+     * @param uriSuggestionsEnabled    the "Suggestions in the address bar" setting. On shows dictionary words in a URL field, including when the app asks to hide them. The address is not corrected or learned.
+     */
+    public EditorCapabilities(EditorInfo editorInfo, boolean allowsAppSpecifiedCompletions, String keyboardPackageName, Locale locale, boolean forceSuggestions, boolean searchSuggestionsEnabled, boolean savedEmailsEnabled, boolean uriSuggestionsEnabled) {
         this.editorInfo = editorInfo;
         this.keyboardPackageName = keyboardPackageName;
         this.packageName = editorInfo != null ? editorInfo.packageName : null;
@@ -108,6 +123,7 @@ public final class EditorCapabilities {
             this.normalVariation = false;
             this.isMultiLine = false;
             this.dictionarySearch = false;
+            this.uriQuery = false;
             this.savedEmailSuggestions = false;
             return;
         }
@@ -123,14 +139,19 @@ public final class EditorCapabilities {
         boolean recognizedSearch = isDictionarySearchField(editorInfo);
         boolean searchQuery = recognizedSearch && searchSuggestionsEnabled;
         this.dictionarySearch = searchQuery;
+        boolean uriField = inputVariation == InputType.TYPE_TEXT_VARIATION_URI;
+        // Browsers mark the address bar "no suggestions". The setting is what puts words back,
+        // because that bar is where people type a search.
+        this.uriQuery = uriSuggestionsEnabled && uriField && !this.isPassword && !forceAscii;
         boolean suggestionsBlocked = this.isPassword
                 || InputTypeUtils.isEmailVariation(inputVariation)
-                || inputVariation == InputType.TYPE_TEXT_VARIATION_URI
+                || (uriField && !this.uriQuery)
                 || (inputVariation == InputType.TYPE_TEXT_VARIATION_FILTER && !searchQuery)
-                || hasNoSuggestionsFlag
+                || (hasNoSuggestionsFlag && !this.uriQuery)
                 || forceAscii;
         // "Force suggestions" overrides a no-suggestions text field, never a password or a search the user turned off.
         this.shouldShowSuggestions = searchQuery
+                || this.uriQuery
                 || (!recognizedSearch && ((forceSuggestions && !this.isPassword) || !suggestionsBlocked));
         this.savedEmailSuggestions = savedEmailsEnabled
                 && InputTypeUtils.isEmailVariation(inputVariation)
@@ -148,6 +169,7 @@ public final class EditorCapabilities {
         // Autocorrect only when the field sets TYPE_TEXT_FLAG_AUTO_CORRECT or is multi-line
         // (stricter than stock IMEs, on purpose). Search inserts the chosen word only.
         this.noAutoCorrect = recognizedSearch
+                || this.uriQuery
                 || (inputVariation == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT && !hasAutoCorrectFlag)
                 || hasNoSuggestionsFlag
                 || !(hasAutoCorrectFlag || isMultiLine);

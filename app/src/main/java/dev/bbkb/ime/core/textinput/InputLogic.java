@@ -758,7 +758,8 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
      */
     static boolean needsSuggestionLookups(SettingsValues sv) {
         return (sv.editorCapabilities != null
-                        && (sv.editorCapabilities.dictionarySearch || sv.editorCapabilities.savedEmailSuggestions))
+                        && (sv.editorCapabilities.dictionarySearch || sv.editorCapabilities.uriQuery
+                                || sv.editorCapabilities.savedEmailSuggestions))
                 || sv.isPredictionsEnabled
                 || sv.isAutoCorrectionEnabledPerUserSettings
                 || sv.editorCapabilities.shouldShowChineseSuggestions
@@ -1939,7 +1940,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
 
     /** Only a displayed spelling correction may change a non-CJK composing word. */
     String resolveAutoCorrection(SettingsValues settings, UIUpdateHandler handler) {
-        if (!settings.editorCapabilities.shouldShowSuggestions) return null;
+        if (!settings.editorCapabilities.shouldShowSuggestions || settings.editorCapabilities.uriQuery) return null;
         final boolean cjk = isCjkLocale() || LocaleUtils.isCurrentSubtypeJapanese();
         if (cjk) flushPendingSuggestions(settings, handler);
         if (!mComposingTracker.isComposing()) return null;

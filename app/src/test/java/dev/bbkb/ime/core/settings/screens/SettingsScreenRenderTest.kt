@@ -1050,6 +1050,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
                 "settings_category_display", "settings_category_sources",
                 "settings_pred_force_suggestions_summary", "settings_pred_force_suggestions_title",
                 "settings_search_suggestions_summary", "settings_search_suggestions_title",
+                "settings_uri_suggestions_summary", "settings_uri_suggestions_title",
                 "settings_saved_emails_summary", "settings_saved_emails_title",
                 "settings_pred_inline_autofill_summary",
                 "settings_pred_inline_autofill_title", "settings_pred_next_word_summary",

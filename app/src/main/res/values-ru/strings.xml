@@ -597,6 +597,8 @@
     <string name="settings_pred_force_suggestions_title">Принудительные подсказки</string>
     <string name="settings_search_suggestions_summary">Показывать словарные слова в поиске и фильтре. Набранный текст не исправляется и не запоминается</string>
     <string name="settings_search_suggestions_title">Подсказки в поиске</string>
+    <string name="settings_uri_suggestions_summary">Показывать словарные слова в адресной строке, даже если приложение просит их скрыть. Адрес не исправляется и не запоминается</string>
+    <string name="settings_uri_suggestions_title">Подсказки в адресной строке</string>
     <string name="settings_saved_emails_summary">Предлагать адреса, которые вы сохраните здесь. Выключено, пока вы не включите</string>
     <string name="settings_saved_emails_title">Мои email</string>
     <string name="settings_saved_emails_hint">name@example.com</string>

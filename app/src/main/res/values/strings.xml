@@ -683,6 +683,8 @@
     <string name="settings_pred_force_suggestions_title">Force suggestions</string>
     <string name="settings_search_suggestions_summary">Show dictionary words in search and filter fields. The typed text is not corrected or learned</string>
     <string name="settings_search_suggestions_title">Suggestions in search</string>
+    <string name="settings_uri_suggestions_summary">Show dictionary words in the address bar, including when the app asks to hide them. The address is not corrected or learned</string>
+    <string name="settings_uri_suggestions_title">Suggestions in the address bar</string>
     <string name="settings_saved_emails_summary">Suggest addresses you save here. Off until you turn it on</string>
     <string name="settings_saved_emails_title">My email addresses</string>
     <string name="settings_saved_emails_hint">name@example.com</string>

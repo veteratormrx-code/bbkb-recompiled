@@ -1472,7 +1472,8 @@ class BlackBerryIME : InputMethodService(),
                 localeM4259h,
                 SettingsManager.isForceSuggestionsEnabled(PrefsManager.getPrefs()),
                 SettingsManager.isSearchSuggestionsEnabled(PrefsManager.getPrefs()),
-                dev.bbkb.ime.core.suggestion.SavedEmails.isEnabled(applicationContext)
+                dev.bbkb.ime.core.suggestion.SavedEmails.isEnabled(applicationContext),
+                SettingsManager.isUriSuggestionsEnabled(PrefsManager.getPrefs())
             )
         )
         val settingsValues = settingsManager.getSettingsValues()

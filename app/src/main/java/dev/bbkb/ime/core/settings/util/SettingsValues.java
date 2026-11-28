@@ -729,6 +729,7 @@ public final class SettingsValues {
         return (this.editorCapabilities.shouldShowSuggestions
                         && (this.isAutoCorrectionEnabledPerUserSettings || this.isPredictionsEnabled || this.isDynamicLearningEnabled))
                 || this.editorCapabilities.dictionarySearch
+                || this.editorCapabilities.uriQuery
                 || this.editorCapabilities.savedEmailSuggestions
                 || (isGestureInputEnabledForDevice(context) && this.editorCapabilities.shouldSupportGestureInput)
                 || this.editorCapabilities.shouldShowJapaneseSuggestions
