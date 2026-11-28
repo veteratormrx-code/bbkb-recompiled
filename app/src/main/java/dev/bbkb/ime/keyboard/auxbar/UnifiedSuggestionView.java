@@ -109,7 +109,7 @@ public class UnifiedSuggestionView extends FrameLayout implements UnifiedSuggest
             recyclerView.setVisibility(View.GONE);
         } else {
             toolbarRow.setVisibility(View.GONE);
-            boolean words = CompactToolbar.stripWords(getContext());
+            boolean words = CompactToolbar.wordsInStrip(getContext());
             recyclerView.setVisibility(words ? View.VISIBLE : View.GONE);
         }
         updateEmojiSlot();

@@ -90,6 +90,24 @@ public final class CompactToolbar {
         return SUGGEST_STRIP.equals(place) || SUGGEST_BOTH.equals(place);
     }
 
+    /**
+     * Words belong in the strip's list: the strip and combined places always, and classic when
+     * on-key suggestions are off so the words still have a home. "None" stays empty.
+     */
+    public static boolean wordsInStrip(Context context) {
+        if (SUGGEST_NONE.equals(suggestionPlace(context))) {
+            return false;
+        }
+        if (stripWords(context)) {
+            return true;
+        }
+        try {
+            return !PrefsManager.INSTANCE.getPrefs(context).getBoolean("on_key_predictions", true);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public static void setExpanded(Context context, boolean expanded) {
         PrefsManager.INSTANCE.getPrefs(context).edit().putBoolean(PREF_EXPANDED, expanded).apply();
     }

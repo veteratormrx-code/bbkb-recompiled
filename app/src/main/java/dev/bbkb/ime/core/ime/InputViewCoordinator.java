@@ -8,6 +8,7 @@ import dev.bbkb.ime.core.settings.util.SettingsManager;
 import dev.bbkb.ime.core.settings.util.SettingsValues;
 import dev.bbkb.ime.core.suggestion.SuggestedWords;
 import dev.bbkb.ime.keyboard.auxbar.AuxBarManager;
+import dev.bbkb.ime.keyboard.auxbar.CompactToolbar;
 import dev.bbkb.ime.keyboard.auxbar.suggestions.CJKSuggestionGridView;
 import dev.bbkb.ime.keyboard.auxbar.suggestions.FlickSuggestionView;
 import dev.bbkb.ime.core.textinput.InputMethodHelper;
@@ -193,18 +194,33 @@ public class InputViewCoordinator implements KeyboardSwitcher.SwitcherCallbacks,
     }
 
     /**
-     * The field's default bar: the menu when there is no strip and the menu is enabled; the strip
-     * when there is one and the device has a physical keyboard ({@code AuxBarManager} draws strips
-     * only there); otherwise nothing.
+     * The field's default bar. A physical keyboard keeps the upstream rule: the strip when the field
+     * has one, otherwise the menu or nothing. On a phone the icon row stays the menu while words sit
+     * on the keys. Words move onto the strip when on-key suggestions are off or the suggestion place
+     * is the strip ({@link #shouldShowSuggestionStrip}). A hidden phone toolbar stays down.
      */
     public AuxBarChoice.FieldBar fieldBar() {
+        if (phoneToolbarHidden()) {
+            return AuxBarChoice.FieldBar.NONE;
+        }
         SettingsValues settings = SettingsManager.getInstance().getSettingsValues();
         boolean strip = shouldShowSuggestionStrip(settings, this.imeService.isOnScreenKeyboardVisible(),
                 this.subtypeManager.getCurrentSubtype());
-        if (!strip) {
-            return settings.isUimEnabledBySetting() ? AuxBarChoice.FieldBar.MENU : AuxBarChoice.FieldBar.NONE;
+        if (strip) {
+            return AuxBarChoice.FieldBar.STRIP;
         }
-        return DeviceProfile.current().isPkbDevice() ? AuxBarChoice.FieldBar.STRIP : AuxBarChoice.FieldBar.NONE;
+        return settings.isUimEnabledBySetting() ? AuxBarChoice.FieldBar.MENU : AuxBarChoice.FieldBar.NONE;
+    }
+
+    /** Phone toolbar mode "hidden": the word strip and the tool menu do not come back on their own. */
+    private boolean phoneToolbarHidden() {
+        return !DeviceProfile.current().isPkbDevice()
+                && !isChineseOrJapaneseSubtype()
+                && CompactToolbar.isHidden(this.imeService);
+    }
+
+    private boolean suggestionPlaceIs(String place) {
+        return place.equals(CompactToolbar.suggestionPlace(this.imeService));
     }
 
     /**
@@ -409,6 +425,9 @@ public class InputViewCoordinator implements KeyboardSwitcher.SwitcherCallbacks,
         if (this.barChoice.isMenuChosen()) {
             return true;
         }
+        if (phoneToolbarHidden()) {
+            return false;
+        }
         SettingsValues c0804dM5050c = SettingsManager.getInstance().getSettingsValues();
         return c0804dM5050c.isUimEnabled() && !shouldShowSuggestionStrip(c0804dM5050c, this.imeService.isOnScreenKeyboardVisible(), this.subtypeManager.getCurrentSubtype());
     }
@@ -508,12 +527,19 @@ public class InputViewCoordinator implements KeyboardSwitcher.SwitcherCallbacks,
         if (arrowBar != null && arrowBar.isShowing()) {
             return false;
         }
+        // A hidden phone toolbar, or "nowhere", keeps words off this strip. CJK still needs it.
+        if (!isChineseOrJapaneseSubtype()
+                && (phoneToolbarHidden() || suggestionPlaceIs(CompactToolbar.SUGGEST_NONE))) {
+            return false;
+        }
         // The flick-suggestion view owns predictions instead of the strip when all of these hold.
+        // "Strip" is the word home even while on-key suggestions are enabled.
         boolean flickViewOwnsPredictions = hasFlickSuggestionView()
                 && ResourceLocaleUtils.isNonCjkLanguage(inputMethodSubtype)
                 && settingsValues.isPredictionsEnabled
                 && settingsValues.isOnKeyPredictionsEnabled
-                && isOnScreenKeyboardVisible;
+                && isOnScreenKeyboardVisible
+                && !suggestionPlaceIs(CompactToolbar.SUGGEST_STRIP);
         return !flickViewOwnsPredictions;
     }
 

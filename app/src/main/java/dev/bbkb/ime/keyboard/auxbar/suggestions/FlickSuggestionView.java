@@ -837,17 +837,18 @@ public final class FlickSuggestionView extends RelativeLayout {
      * @param x x in keyboard view coordinates
      * @param y y in keyboard view coordinates
      * @param maxDistance the largest distance that still matches
+     * @param beforePick run just before the pick is committed, only when there is one; may be null
      */
-    public boolean handleFlick(float x, float y, float maxDistance) {
+    public boolean handleFlick(float x, float y, float maxDistance, Runnable beforePick) {
         int slot = findNearestPrediction(x, y, maxDistance);
-        return pickVisibleSlot(slot);
+        return pickVisibleSlot(slot, beforePick);
     }
 
     public void beginPredictionGesture() {
         mGestureStartWords = mSuggestedWords;
     }
 
-    private boolean pickVisibleSlot(int slot) {
+    private boolean pickVisibleSlot(int slot, Runnable beforePick) {
         if (slot < 0 || slot >= mVisibleCount || !mShownValid || mSuggestedWords == null || mListener == null
                 || (mGestureStartWords != null && mGestureStartWords != mSuggestedWords)
                 || !mListener.isPredictionResultCurrent(mSuggestedWords)) {
@@ -857,12 +858,15 @@ public final class FlickSuggestionView extends RelativeLayout {
         if (jUptimeMillis < this.mLastSelectionTime + 200) {
             return false;
         }
-        int iM5302a = this.mPredictionViews.get(slot).getWordIndex();
-        if (iM5302a >= this.mSuggestedWords.size()) {
+        int wordIndex = this.mPredictionViews.get(slot).getWordIndex();
+        if (wordIndex >= this.mSuggestedWords.size()) {
             return false;
         }
         this.mLastSelectionTime = jUptimeMillis;
-        this.mListener.onSuggestionPicked(this.mSuggestedWords.getWordInfo(iM5302a), InputSource.SOFTWARE);
+        if (beforePick != null) {
+            beforePick.run();
+        }
+        this.mListener.onSuggestionPicked(this.mSuggestedWords.getWordInfo(wordIndex), InputSource.SOFTWARE);
         this.mPredictionViews.get(slot).setVisibility(View.INVISIBLE);
         // The picked word is hidden: the next update must redraw even if its list is equal.
         this.mShownValid = false;
@@ -873,7 +877,7 @@ public final class FlickSuggestionView extends RelativeLayout {
     public boolean onSingleTap(float x, float y) {
         if (mLadSlotCount == 0) return false;
         int slot = findNearestPrediction(x, y, 0);
-        return slot >= 0 && slot < mLadSlotCount && pickVisibleSlot(slot);
+        return slot >= 0 && slot < mLadSlotCount && pickVisibleSlot(slot, null);
     }
 
     /**

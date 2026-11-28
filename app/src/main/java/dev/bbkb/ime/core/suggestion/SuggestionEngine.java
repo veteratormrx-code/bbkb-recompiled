@@ -317,7 +317,9 @@ public final class SuggestionEngine {
                 predictions.remove(j);
             }
         }
-        callback.onSuggestionsReady(new SuggestedWords(predictions, true, false, suggestionType));
+        // Nothing is typed yet, so no candidate is the typed word: the on-key view would hide
+        // the top prediction and place the others against it.
+        callback.onSuggestionsReady(new SuggestedWords(predictions, null, true, false, suggestionType));
     }
 
     private boolean bilingualSuggestionsEnabled(Context context) {
