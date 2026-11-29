@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-11-26T12:54:35Z",
+  "generated": "2026-11-29T14:41:51Z",
   "app": {
     "release": {
-      "versionCode": 1452,
-      "versionName": "5.1.2",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.2/bbkb-5.1.2-release.apk",
-      "sha256": "19dc2a9840d62a188255e2f6b9d817679eb38615d8b271f925b2c2e7936ff347",
-      "size": 112478233,
+      "versionCode": 1453,
+      "versionName": "5.1.3",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.3/bbkb-5.1.3-release.apk",
+      "sha256": "d92229e2cfa3e17b0ea7264150034541aa9c0a79c731eb6cd57e725654ec90c1",
+      "size": 112482877,
       "minSdk": 26,
-      "notes": "5.1.2: подсказки над пробелом по желанию, шаблоны, приватный набор, поиск буфера и языков перевода. Белая полоса под категориями смайликов убрана."
+      "notes": "5.1.3: подсказки в адресной строке, адрес не запоминается. Смах вверх заменяет слово. Выключенные подсказки на клавишах оставляют верхнюю полосу."
     }
   },
   "packs": {
