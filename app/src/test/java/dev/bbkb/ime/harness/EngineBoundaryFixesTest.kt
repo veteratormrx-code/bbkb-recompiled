@@ -1,12 +1,14 @@
 package dev.bbkb.ime.harness
 
 import dev.bbkb.ime.core.engine.NuanceSDKManager
+import dev.bbkb.ime.core.engine.Dictionary
 import dev.bbkb.ime.core.keyevent.InputSource
 import dev.bbkb.ime.core.suggestion.SuggestedWords
 import dev.bbkb.ime.core.textinput.composing.ComposingTextTracker
 import com.blackberry.nuanceshim.NuanceSDK
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,8 +48,21 @@ class EngineBoundaryFixesTest {
         )
     }
 
-    // Coverage limit: the words.size() > 0 branch needs a real SettingsManager and
-    // KeyboardSwitcher; the consume sits above the size check so both branches share it.
+    @Test
+    fun aPredictionAfterFailedRecognitionDoesNotInsertText() {
+        h.enableStatefulGesturePending()
+        NuanceSDKManager.noteGestureDeposit()
+        val prediction = SuggestedWords.SuggestedWordInfo(
+            "hello", 100, 7, Dictionary.DICTIONARY_HARDCODED, -1, -1, null,
+        )
+        h.uiHandler.postBatchInputSuggestions(
+            SuggestedWords(arrayListOf(prediction), false, false, 3), InputSource.SOFTWARE,
+        )
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals("", h.editor.getText())
+        assertFalse(NuanceSDKManager.isGesturePending())
+    }
 
     @Test
     fun eb5_clearAll_resetsShiftOnTheInjectedEngineOnly() {

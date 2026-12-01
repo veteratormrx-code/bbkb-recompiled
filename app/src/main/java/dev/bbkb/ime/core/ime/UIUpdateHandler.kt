@@ -146,7 +146,7 @@ class UIUpdateHandler(blackBerryIME: BlackBerryIME) : WeakOwnerHandler<BlackBerr
                     // An empty result has no sequence (-1 consumes whatever is pending).
                     val gestureSeq = if (words.size() > 0) words.getWordInfo(0)?.nuanceWordInfo?.gestureSeq ?: -1 else -1
                     val gestureStillPending = NuanceSDKManager.consumeGestureSeq(gestureSeq)
-                    if (words.size() > 0) {
+                    if (gestureSeq > 0) {
                         if (!gestureStillPending) {
                             if (InputPathDebug.on()) Logger.info("CKB_SWIPE_TYPE_DEBUG", "MSG_BATCH_INPUT_SUGGESTIONS: source=$source words={$wordList} — DROPPING commit, gesture no longer pending (session ended)")
                         } else {
@@ -154,7 +154,7 @@ class UIUpdateHandler(blackBerryIME: BlackBerryIME) : WeakOwnerHandler<BlackBerr
                             blackBerryIMEV.getInputLogic().commitGestureSuggestion(blackBerryIMEV.getSettingsManager().getSettingsValues(), words, source)
                         }
                     } else {
-                        if (InputPathDebug.on()) Logger.info("CKB_SWIPE_TYPE_DEBUG", "MSG_BATCH_INPUT_SUGGESTIONS: source=$source words=EMPTY — skipping commit")
+                        if (InputPathDebug.on()) Logger.info("CKB_SWIPE_TYPE_DEBUG", "MSG_BATCH_INPUT_SUGGESTIONS: source=$source no recognized gesture — skipping commit")
                     }
                     return
                 }

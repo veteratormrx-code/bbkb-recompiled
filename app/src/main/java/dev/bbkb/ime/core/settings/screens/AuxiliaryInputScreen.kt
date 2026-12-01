@@ -10,6 +10,7 @@ import dev.bbkb.ime.core.settings.ui.Category
 import dev.bbkb.ime.core.settings.ui.Choice
 import dev.bbkb.ime.core.settings.ui.ChoiceOption
 import dev.bbkb.ime.core.settings.ui.Nav
+import dev.bbkb.ime.core.settings.ui.PrefStore
 import dev.bbkb.ime.core.settings.ui.RowSummary
 import dev.bbkb.ime.core.settings.ui.SettingsScreenHost
 import dev.bbkb.ime.core.settings.ui.Toggle
@@ -18,6 +19,7 @@ import dev.bbkb.ime.core.settings.ui.drawableIcon
 import dev.bbkb.ime.core.settings.ui.stringPref
 import dev.bbkb.ime.keyboard.inputboard.clipboard.ClipboardHistoryManager
 import dev.bbkb.ime.keyboard.inputboard.clipboard.ClipboardPrefs
+import dev.bbkb.ime.keyboard.auxbar.CompactToolbar
 
 /**
  * Input > Auxiliary input: the input menu, clipboard and shake actions. The clipboard keys are
@@ -68,7 +70,11 @@ fun ToolbarSettingsScreen(
             modifier = Modifier.settingsSearchAnchor("pref_toolbar_mode"),
         ),
         Choice(
-            store = stringPref("pref_suggestion_place", "classic"),
+            store = PrefStore(
+                CompactToolbar.PREF_SUGGESTIONS,
+                { prefs, _ -> CompactToolbar.suggestionPlace(prefs) },
+                CompactToolbar::writeSuggestionPlace,
+            ),
             title = R.string.settings_suggestion_place_title,
             options = ::suggestionPlaces,
             fallbackIndex = 0,
@@ -153,10 +159,10 @@ private fun toolbarModes(context: Context): List<ChoiceOption> = listOf(
 )
 
 private fun suggestionPlaces(context: Context): List<ChoiceOption> = listOf(
-    ChoiceOption("classic", context.getString(R.string.settings_suggestion_place_classic)),
-    ChoiceOption("strip", context.getString(R.string.settings_suggestion_place_strip)),
-    ChoiceOption("both", context.getString(R.string.settings_suggestion_place_both)),
-    ChoiceOption("none", context.getString(R.string.settings_suggestion_place_none)),
+    ChoiceOption(CompactToolbar.SUGGEST_CLASSIC, context.getString(R.string.settings_suggestion_place_classic)),
+    ChoiceOption(CompactToolbar.SUGGEST_STRIP, context.getString(R.string.settings_suggestion_place_strip)),
+    ChoiceOption(CompactToolbar.SUGGEST_BOTH, context.getString(R.string.settings_suggestion_place_both)),
+    ChoiceOption(CompactToolbar.SUGGEST_NONE, context.getString(R.string.settings_suggestion_place_none)),
 )
 
 private fun retentionOptions(context: Context): List<ChoiceOption> = listOf(

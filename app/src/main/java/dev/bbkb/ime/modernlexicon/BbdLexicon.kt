@@ -77,6 +77,54 @@ class BbdLexicon(private val bytes: ByteArray) {
         return hits
     }
 
+    // Built only for the common-frequency pack when the ordinary lookup misses.
+    private val frequentByLength by lazy {
+        val frequent = ArrayList<Lexeme>()
+        for (key in sections.keys) {
+            scanBucket(key) { _, lexeme ->
+                if (lexeme.word.length in 4..13 && lexeme.frequency >= 1000) frequent.add(lexeme)
+                true
+            }
+        }
+        frequent.groupBy { it.word.length }
+    }
+
+    /** A short typo can combine nearby taps and a single missing interior letter. */
+    internal fun lookupNearbyEdits(typed: String, neighbors: Map<Char, String>): List<Lexeme> {
+        val word = normalize(typed)
+        if (word.length !in 4..12 || word.any { it !in RUSSIAN_ALPHABET }) return emptyList()
+        val hits = ArrayList<Pair<Int, Lexeme>>()
+        for (length in word.length..word.length + 1) {
+            for (lexeme in frequentByLength[length].orEmpty()) {
+                val candidate = normalize(lexeme.word)
+                val substitutions = if (length == word.length) {
+                    nearbySubstitutions(word, candidate, -1, neighbors)
+                } else {
+                    (1 until candidate.lastIndex).minOf { nearbySubstitutions(word, candidate, it, neighbors) }
+                }
+                val edits = substitutions + length - word.length
+                if (substitutions <= 2 && edits > 0) hits.add(edits to lexeme)
+            }
+        }
+        return hits.sortedWith(compareBy<Pair<Int, Lexeme>> { it.first }.thenByDescending { it.second.frequency })
+            .take(4).map { it.second }
+    }
+
+    private fun nearbySubstitutions(
+        typed: String,
+        candidate: String,
+        skipped: Int,
+        neighbors: Map<Char, String>,
+    ): Int {
+        var substitutions = 0
+        for (i in typed.indices) {
+            val letter = candidate[if (skipped >= 0 && i >= skipped) i + 1 else i]
+            if (letter == typed[i]) continue
+            if (++substitutions > 2 || neighbors[typed[i]]?.contains(letter) != true) return 3
+        }
+        return substitutions
+    }
+
     /**
      * Also reads buckets whose 3-letter key is one neighbor-key substitution away, so a typo in
      * the first three letters can still surface the intended word. Exact prefix hits stay first.

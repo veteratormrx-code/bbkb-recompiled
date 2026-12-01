@@ -1,6 +1,7 @@
 package dev.bbkb.ime.keyboard.auxbar;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.widget.ImageButton;
@@ -20,6 +21,8 @@ public final class CompactToolbar {
     public static final String PREF_EXPANDED = "pref_toolbar_expanded";
     public static final String PREF_MODE = "pref_toolbar_mode";
     public static final String PREF_SUGGESTIONS = "pref_suggestion_place";
+    public static final String PREF_ON_KEY_PREDICTIONS = "on_key_predictions";
+    public static final String PREF_SPACE_PREDICTION = "pref_space_prediction_lad";
     public static final String PREF_ORDER = "pref_toolbar_order";
     public static final String MODE_COLLAPSED = "collapsed";
     public static final String MODE_PINNED = "pinned";
@@ -71,17 +74,41 @@ public final class CompactToolbar {
 
     public static String suggestionPlace(Context context) {
         try {
-            String value = PrefsManager.INSTANCE.getPrefs(context).getString(PREF_SUGGESTIONS, SUGGEST_CLASSIC);
-            return value != null ? value : SUGGEST_CLASSIC;
+            return suggestionPlace(PrefsManager.INSTANCE.getPrefs(context));
         } catch (RuntimeException ignored) {
             return SUGGEST_CLASSIC;
         }
     }
 
+    public static String suggestionPlace(SharedPreferences prefs) {
+        String value = prefs.getString(PREF_SUGGESTIONS, SUGGEST_CLASSIC);
+        return value != null ? value : SUGGEST_CLASSIC;
+    }
+
+    public static boolean allowsOnKeySuggestions(String place) {
+        return SUGGEST_CLASSIC.equals(place) || SUGGEST_BOTH.equals(place);
+    }
+
+    /** The Tools choice writes the placement and both switches in one preference transaction. */
+    public static void writeSuggestionPlace(SharedPreferences.Editor editor, String place) {
+        boolean onKeys = allowsOnKeySuggestions(place);
+        editor.putString(PREF_SUGGESTIONS, place)
+                .putBoolean(PREF_ON_KEY_PREDICTIONS, onKeys)
+                .putBoolean(PREF_SPACE_PREDICTION, onKeys);
+    }
+
+    public static boolean onKeyPredictions(SharedPreferences prefs, boolean defaultValue) {
+        return allowsOnKeySuggestions(suggestionPlace(prefs))
+                && prefs.getBoolean(PREF_ON_KEY_PREDICTIONS, defaultValue);
+    }
+
+    public static boolean spacePrediction(SharedPreferences prefs) {
+        return allowsOnKeySuggestions(suggestionPlace(prefs)) && prefs.getBoolean(PREF_SPACE_PREDICTION, false);
+    }
+
     /** Flick words over the keys. Classic and combined keep them. The top strip and "none" do not. */
     public static boolean flickWords(Context context) {
-        String place = suggestionPlace(context);
-        return SUGGEST_CLASSIC.equals(place) || SUGGEST_BOTH.equals(place);
+        return allowsOnKeySuggestions(suggestionPlace(context));
     }
 
     /** Words in the top strip while the tool row is collapsed. Classic does not duplicate them. */
@@ -102,7 +129,8 @@ public final class CompactToolbar {
             return true;
         }
         try {
-            return !PrefsManager.INSTANCE.getPrefs(context).getBoolean("on_key_predictions", true);
+            return !onKeyPredictions(PrefsManager.INSTANCE.getPrefs(context),
+                    context.getResources().getBoolean(R.bool.config_default_on_key_predictions));
         } catch (RuntimeException ignored) {
             return false;
         }

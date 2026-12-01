@@ -1,6 +1,7 @@
 ru-common.bbd is adapted from FrequencyWords Russian 2018 50k, by Hermit Dave and contributors, based on OpenSubtitles2018 (OPUS).
 Source: https://github.com/hermitdave/FrequencyWords/blob/master/content/2018/ru/ru_50k.txt
 Changes: filtered Cyrillic word forms and reindexed for the keyboard. The adapted data is licensed under CC BY-SA 4.0.
+ru-swipe.bin reindexes the same word forms by first and last letter using tools/dictionaries/build_russian_swipe.py and carries the same license.
 
 ru-spelling.bbd is adapted from Russian Hunspell Dictionary 1.0.9, by Goudron and contributors, under MPL 2.0.
 Source: https://github.com/Goudron/ru-spelling-dictionary/releases/tag/v1.0.9

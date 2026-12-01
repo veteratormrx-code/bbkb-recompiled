@@ -1,5 +1,6 @@
 package dev.bbkb.ime.core.settings.screens
 
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,7 @@ import dev.bbkb.ime.core.settings.ui.PreferenceGroup
 import dev.bbkb.ime.core.settings.ui.SettingsScaffold
 import dev.bbkb.ime.core.settings.ui.SwitchPreference
 import dev.bbkb.ime.core.settings.ui.rememberContactsPermission
+import dev.bbkb.ime.keyboard.auxbar.CompactToolbar
 
 @Composable
 fun PredictionsSuggestionsScreen(
@@ -46,11 +49,26 @@ fun PredictionsSuggestionsScreen(
     var showPredictions by remember {
         mutableStateOf(prefs.getBoolean("show_predictions", true))
     }
-    var onKeyPredictions by remember {
-        mutableStateOf(prefs.getBoolean("on_key_predictions", true))
+    val onKeyDefault = context.resources.getBoolean(R.bool.config_default_on_key_predictions)
+    var suggestionPlace by remember(prefs) { mutableStateOf(CompactToolbar.suggestionPlace(prefs)) }
+    var onKeyPredictions by remember(prefs, onKeyDefault) {
+        mutableStateOf(CompactToolbar.onKeyPredictions(prefs, onKeyDefault))
     }
-    var spaceLad by remember {
-        mutableStateOf(prefs.getBoolean("pref_space_prediction_lad", false))
+    var spaceLad by remember(prefs) { mutableStateOf(CompactToolbar.spacePrediction(prefs)) }
+    val allowsOnKey = CompactToolbar.allowsOnKeySuggestions(suggestionPlace)
+    DisposableEffect(prefs, onKeyDefault) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { updated, key ->
+            when (key) {
+                null, CompactToolbar.PREF_SUGGESTIONS, CompactToolbar.PREF_ON_KEY_PREDICTIONS,
+                CompactToolbar.PREF_SPACE_PREDICTION -> {
+                    suggestionPlace = CompactToolbar.suggestionPlace(updated)
+                    onKeyPredictions = CompactToolbar.onKeyPredictions(updated, onKeyDefault)
+                    spaceLad = CompactToolbar.spacePrediction(updated)
+                }
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var bilingual by remember {
         mutableStateOf(prefs.getBoolean(PhrasePredictions.PREF_BILINGUAL, false))
@@ -128,10 +146,11 @@ fun PredictionsSuggestionsScreen(
                 SwitchPreference(
                     title = context.getString(R.string.space_prediction_lad),
                     checked = spaceLad,
+                    enabled = allowsOnKey,
                     modifier = Modifier.settingsSearchAnchor("pref_space_prediction_lad"),
                     onCheckedChange = {
                         spaceLad = it
-                        prefs.edit().putBoolean("pref_space_prediction_lad", it).apply()
+                        prefs.edit().putBoolean(CompactToolbar.PREF_SPACE_PREDICTION, it).apply()
                         dev.bbkb.ime.keyboard.KeyboardBuilder.clearKeyboardCache()
                     },
                 )
@@ -156,12 +175,12 @@ fun PredictionsSuggestionsScreen(
                     title = context.getString(R.string.settings_pred_on_key_title),
                     icon = ImageVector.vectorResource(R.drawable.ic_settings_on_key_suggestions),
                     summary = context.getString(R.string.settings_pred_on_key_summary),
-                    enabled = showPredictions,
+                    enabled = showPredictions && allowsOnKey,
                     checked = onKeyPredictions,
                     modifier = Modifier.settingsSearchAnchor("on_key_predictions"),
                     onCheckedChange = { newValue ->
                         onKeyPredictions = newValue
-                        prefs.edit().putBoolean("on_key_predictions", newValue).apply()
+                        prefs.edit().putBoolean(CompactToolbar.PREF_ON_KEY_PREDICTIONS, newValue).apply()
                     }
                 )
             

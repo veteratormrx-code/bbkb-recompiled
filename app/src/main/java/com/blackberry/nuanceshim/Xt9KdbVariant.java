@@ -11,6 +11,7 @@ import dev.bbkb.ime.core.layout.KeypadKdbs;
 import dev.bbkb.ime.core.shared.SystemProps;
 
 import java.util.List;
+import java.util.Arrays;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -107,6 +108,18 @@ public final class Xt9KdbVariant {
 
     private static native int  nativeRegister(String variant, byte[] xml);
     private static native void nativeSetVariant(String variant);
+    private static native void nativeSetVkbGestureKeys(int width, int height, int[] keys);
+    private static int sGestureWidth, sGestureHeight;
+    private static int[] sGestureKeys;
+
+    /** Engine thread. Only gesture recognition uses the rendered keyboard's letter bounds. */
+    public static void setVkbGestureKeys(int width, int height, int[] keys) {
+        if (!sLoaded || (width == sGestureWidth && height == sGestureHeight && Arrays.equals(keys, sGestureKeys))) return;
+        nativeSetVkbGestureKeys(width, height, keys);
+        sGestureWidth = width;
+        sGestureHeight = height;
+        sGestureKeys = keys;
+    }
 
     /**
      * Builds, registers and selects the device's keypad KDBs (null/empty = generic). No-op when

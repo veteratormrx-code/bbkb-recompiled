@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
+#if defined(XT9KDB_CUTOVER) && defined(__ANDROID__)
+#include "ldb_reader.h"
+#endif
 /* Helpers whose only callers are the on-device recognizer (CUTOVER + __ANDROID__); the host and
  * DIFF builds compile them unused, so mark them to keep -Wall -Wextra clean there. */
 #define XT9_DEVICE_ONLY __attribute__((unused))
@@ -369,10 +372,44 @@ static int foreign_contact(ET9U64 touchId) {
 
 /* Deposit-ranked gesture word, filled in owned_pst_v2 and taken once per seq. Outside the
  * CUTOVER guard because xt9kdb_variant_jni.c calls it in both modes (DIFF never fills it). */
-static char   g_gesture_word[80];
+static ET9SYMB g_gesture_word[64];
 static ET9U32 g_gesture_word_seq;   /* rank-snapshot seq this word belongs to; 0 = none */
+static ET9KdbKey g_vkb_gesture_keys[128];
+static ET9KdbLoaded g_vkb_gesture_model = { .keys = g_vkb_gesture_keys };
 
-int xt9kdb_take_gesture_word(ET9U32 seq, char* out, int outsz) {
+void xt9kdb_set_vkb_gesture_keys(int width, int height, const int* keys, int count) {
+    g_vkb_gesture_model.keyCount = 0;
+    g_vkb_gesture_model.generation++;
+    if (!keys || count < 1 || count > 128 || width < 1 || width > 32767 || height < 1 || height > 32767) return;
+    g_vkb_gesture_model.authoredWidth = (ET9U16)width;
+    g_vkb_gesture_model.authoredHeight = (ET9U16)height;
+    for (int i = 0; i < count; i++, keys += 6) {
+        ET9KdbKey* key = &g_vkb_gesture_keys[i];
+        *key = (ET9KdbKey) {
+            .keyCode = keys[0], .type = 1, .left = keys[1], .top = keys[2], .right = keys[3], .bottom = keys[4],
+            .cx = (keys[1] + keys[3]) / 2, .cy = (keys[2] + keys[4]) / 2,
+            .codeCount = keys[5] ? 2 : 1, .codes = { keys[0], keys[5] },
+        };
+    }
+    g_vkb_gesture_model.keyCount = (ET9U16)count;
+}
+
+const ET9KdbLoaded* xt9kdb_gesture_model(void) {
+    return !xt9kdb_active_pkb() && g_vkb_gesture_model.keyCount ? &g_vkb_gesture_model : g_kdb_model;
+}
+
+static void gesture_point(const ET9KdbLoaded* model, float x, float y, float* ax, float* ay) {
+    x = fmaxf(x, 0.0f);
+    y = fmaxf(y, 0.0f);
+    if (model == &g_vkb_gesture_model) {
+        *ax = fminf(x, model->authoredWidth - 1.0f);
+        *ay = fminf(y, model->authoredHeight - 1.0f);
+    } else {
+        xt9kdb_sensor_to_authored((float)(ET9U32)x, (float)(ET9U32)y, ax, ay);
+    }
+}
+
+int xt9kdb_take_gesture_word(ET9U32 seq, ET9SYMB* out, int outsz) {
     if (!out || outsz <= 0) return 0;
     if (g_gesture_word_seq == 0 || g_gesture_word_seq != seq || !g_gesture_word[0]) return 0;
     int i = 0; for (; i < outsz - 1 && g_gesture_word[i]; i++) out[i] = g_gesture_word[i];
@@ -774,7 +811,8 @@ static ET9STATUS owned_pst_v2(void* ctx) {
     uintptr_t base = owned_blob_base();
     /* Re-publish again in case a foreign ctx loaded mid-gesture. */
     { const ET9KdbLoaded* mm = xt9kdb_model_for_ctx(ctx); if (mm) xt9kdb_set_model(mm); }
-    if (!base || !ctx || !g_kdb_model) { XT9KDB_LOGE("ownV2: no base/ctx/model"); return ET9STATUS_ERROR; }
+    const ET9KdbLoaded* model = xt9kdb_gesture_model();
+    if (!base || !ctx || !model) { XT9KDB_LOGE("ownV2: no base/ctx/model"); return ET9STATUS_ERROR; }
     void* wsi = (char*)ctx + WSI_OFFSET;
     if (*(ET9U16*)wsi != 0x1428u) {
         XT9KDB_LOGF("ownV2: WordSymbInfo magic mismatch (0x%04x) — refusing", *(ET9U16*)wsi);
@@ -785,14 +823,9 @@ static ET9STATUS owned_pst_v2(void* ctx) {
 
     static Xt9DecPt  sp[MAX_SAMPLES];
     static Xt9DecPos pos[64];
-    /* Map samples to authored space through the SetKeyboardSize stretch, as the engine's decode
-     * does (identity plus edge clamp when no scale is set). Everything downstream is authored. */
     for (ET9U32 i = 0; i < g_n; i++) {
-        float fx = g_buf[i].x < 0.0f ? 0.0f : g_buf[i].x;   /* truncated unsigned, as the engine */
-        float fy = g_buf[i].y < 0.0f ? 0.0f : g_buf[i].y;
-        float ax, ay;
-        xt9kdb_sensor_to_authored((float)(ET9U32)fx, (float)(ET9U32)fy, &ax, &ay);
-        sp[i].x = ax; sp[i].y = ay; sp[i].t = g_buf[i].timestamp;
+        gesture_point(model, g_buf[i].x, g_buf[i].y, &sp[i].x, &sp[i].y);
+        sp[i].t = g_buf[i].timestamp;
     }
     static int prow = -1, dwell = -1, fmin = -1, wpdev = -1;   /* cached: set props, then force-stop */
     static int fadapt = -1, fadaptlen = -1, xcross = -1;
@@ -809,18 +842,18 @@ static ET9STATUS owned_pst_v2(void* ctx) {
     if (fadapt    < 0) fadapt    = own_v2_prop("debug.et9.ownfeedadapt", 0);
     if (fadaptlen < 0) fadaptlen = own_v2_prop("debug.et9.ownfeedlen", 7);
     Xt9DecParams p;
-    xt9kdb_decode_params_from_model(g_kdb_model, &p, prow);
+    xt9kdb_decode_params_from_model(model, &p, prow);
     if (dwell > 0) p.dwell_min = dwell > 1 ? dwell : 7;    /* 1 = default threshold, N>1 = exact */
     p.feed_minimal = fmin;    /* recall wants clean minimal positions */
     if (wpdev > 0) p.wp_dev = wpdev / 100.0f;
     if (xcross > 0) p.cross_min = xcross;   /* key-crossing recovery (debug.et9.owncross) */
 
-    int np = xt9kdb_decode_gesture(sp, g_n, g_kdb_model, &p, pos, 64);
+    int np = xt9kdb_decode_gesture(sp, g_n, model, &p, pos, 64);
     if (np <= 0) { XT9KDB_LOGE("ownV2: decode produced no positions — refusing feed"); return ET9STATUS_ERROR; }
     if (fadapt && fmin != 0) {
         static Xt9DecPos pos0[64];
         Xt9DecParams pd = p; pd.feed_minimal = 0;
-        int np0 = xt9kdb_decode_gesture(sp, g_n, g_kdb_model, &pd, pos0, 64);
+        int np0 = xt9kdb_decode_gesture(sp, g_n, model, &pd, pos0, 64);
         if (np0 >= fadaptlen && np0 <= 64) {   /* long word: adopt the dense segmentation */
             for (int i = 0; i < np0; i++) pos[i] = pos0[i];
             XT9KDB_LOGD("ownV2: feed-adapt engaged (minimal np=%d -> dense np0=%d, len>=%d)", np, np0, fadaptlen);
@@ -866,12 +899,18 @@ static ET9STATUS owned_pst_v2(void* ctx) {
         /* The build method returns a boolean (bit0 = success, JNI `tbz w0,#0`), not an ET9STATUS. */
         ET9STATUS bst = ((fn_p_build)fpB)(P);
         ET9U32 count = ((fn_p_count)fpC)(P);
-        if (!((int)bst & 1) || count == 0 || count > 64) {
+        if (!((int)bst & 1) || count > 64) count = 0;
+        const int langid = xt9_active_lang(base, P);
+        const int russian = (langid & 0xff) == 0x19;
+        if (!count && !russian) {
             XT9KDB_LOGF("ownRankC: build ret=%d count=%u — bailing to Java path", (int)bst, count);
         } else {
             static unsigned char wi[WORDINFO_SIZE];
             char cand[80];
-            char bestw[80]; float bestScore = 1e9f; int bestIdx = -1; int bestRank = 0x7fffffff;
+            ET9SYMB best_word[64];
+            int best_len = 0;
+            char bestw[80] = "";
+            float bestScore = 1e9f; int bestIdx = -1; int bestRank = 0x7fffffff;
             static int rankmax = -1;
             if (rankmax < 0) { char v[PROP_VALUE_MAX];
                 rankmax = (__system_property_get("debug.et9.rankmax", v) > 0) ? atoi(v) : 350; }
@@ -915,7 +954,6 @@ static ET9STATUS owned_pst_v2(void* ctx) {
             static int langgate = -1, last_langid = -2;
             if (langgate < 0) { char v[PROP_VALUE_MAX];
                 langgate = (__system_property_get("debug.et9.langgate", v) > 0) ? atoi(v) : 1; }
-            const int langid = xt9_active_lang(base, P);
             const int english = xt9kdb_lang_is_english(langgate, langid);
             if (langid != last_langid) {
                 last_langid = langid;
@@ -928,10 +966,22 @@ static ET9STATUS owned_pst_v2(void* ctx) {
             const int dwell_thr = xt9kdb_active_pkb() ? dwlp_ms : dwl_ms;
             const int dwell_w = xt9kdb_active_pkb() ? dwp_c : dw_c;
             const int dwell_on = dwell_thr > 0 && dwell_w > 0;
+            static int recall_on = -1;
+            if (recall_on < 0) recall_on = own_v2_prop("debug.et9.ownrecall", 1);
+            const unsigned char* ru_data = NULL;
+            size_t ru_size = 0;
+            if (recall_on && russian) {
+                static LdbAsset* ru_asset;
+                if (!ru_asset) ru_asset = ldb_asset_open("bbmodern/ru-swipe.bin");
+                if (ru_asset) {
+                    ru_data = ldb_asset_buffer(ru_asset);
+                    ru_size = (size_t)ldb_asset_length(ru_asset);
+                }
+            }
             float bestGeo = 1e9f;
             /* The path half of every score below, prepared once per gesture. */
             Xt9RankPath rpath;
-            xt9kdb_rank_prepare(&rpath, g_kdb_model, &p, sp, g_n);
+            xt9kdb_rank_prepare(&rpath, model, &p, sp, g_n);
             char poollog[1500] = ""; int pl = 0;  /* full 32-candidate pools: offline policy eval mines these */
             const int diag = xt9kdb_diag_enabled();   /* the pool/recall lines are built only to be logged */
             for (ET9U16 gi = 0; gi < count; gi++) {
@@ -942,13 +992,20 @@ static ET9STATUS owned_pst_v2(void* ctx) {
                 const ET9U16* wc = (const ET9U16*)(wi + WORDINFO_WORD_OFF);
                 int k = 0; for (; k < (int)wlen; k++) cand[k] = (wc[k] >= 32 && wc[k] < 127) ? (char)wc[k] : '?';
                 cand[k] = 0;
-                float geo = xt9kdb_rank_score_prepared(&rpath, cand, (int)gi);
+                float geo = xt9kdb_rank_score_symbols(&rpath, wc, (int)wlen, (int)gi);
+                if (geo >= 1e9f) continue;
                 if (diag && pl < 1440) pl += snprintf(poollog + pl, sizeof(poollog) - pl, "%d:%s=%.2f ", gi, cand, (double)geo);
                 char lc[80]; { int j = 0; for (; cand[j] && j < 79; j++) lc[j] = (cand[j]>='A'&&cand[j]<='Z')?cand[j]+32:cand[j]; lc[j]=0; }
                 /* Live engine frequency when available, else the table; log10 of the raw count
                  * matches the table's ~0..6 zipf scale. */
                 float lf = livefreq ? xt9_live_freq(base, P, (int)gi, g_freqoff) : -1.0f;
                 float freqterm = (lf > 0.0f) ? log10f(lf) : (freq_zipf10(lc) / 10.0f);
+                if (ru_data) {
+                    // Rank pooled and recalled words with the same prior. The XT9 count includes
+                    // context and user history, and its scale differs from the bundled word counts.
+                    float common = xt9kdb_ru_frequency(ru_data, ru_size, wc, (int)wlen);
+                    freqterm = common >= 0.0f ? common : fminf(freqterm, 2.5f);
+                }
                 if (fc_c > 0 && lf > 0.0f) {
                     int z = freq_zipf10(lc);
                     if (z > 0) {
@@ -964,21 +1021,21 @@ static ET9STATUS owned_pst_v2(void* ctx) {
                 }
                 if (echoNonword && !strcmp(lc, lspell)) s += we_c / 100.0f;
                 if (wd_c > 0 && echoNonword && is_double_expansion(lc, lspell)) s -= wd_c / 100.0f;
-                if (dwell_on && dbl_dwell_support(g_kdb_model, sp, g_n, lc, dwell_thr)) s -= dwell_w / 100.0f;
+                if (dwell_on && dbl_dwell_support(model, sp, g_n, lc, dwell_thr)) s -= dwell_w / 100.0f;
                 int rk = freq_rank(lc);   /* tie-break toward the more-common word on identical scores */
                 if (s < bestScore - 1e-4f || (s < bestScore + 1e-4f && rk < bestRank)) {
-                    bestScore = s; bestGeo = geo; bestIdx = gi; bestRank = rk; int j = 0;
-                    for (; cand[j]; j++) bestw[j] = cand[j]; bestw[j] = 0;
+                    bestScore = s; bestGeo = geo; bestIdx = gi; bestRank = rk;
+                    best_len = (int)wlen;
+                    memcpy(best_word, wc, best_len * sizeof(*best_word));
+                    strcpy(bestw, cand);
                 }
             }
             if (diag) XT9KDB_LOGI("ownRankC pool: %s", poollog);
             /* Owned recall (English only), unioned with the AW pool under the same blend.
              * Recall candidates carry bestIdx = 100+i so logs distinguish the source. */
-            static int recall_on = -1;
-            if (recall_on < 0) recall_on = own_v2_prop("debug.et9.ownrecall", 1);
             if (recall_on && english) {
                 int rIdx[RC_TOP]; float rGeo[RC_TOP];
-                int rn = rc_recall(g_kdb_model, &rpath, sp, g_n, rIdx, rGeo);
+                int rn = rc_recall(model, &rpath, sp, g_n, rIdx, rGeo);
                 char rlog[400] = ""; int rl = 0;
                 for (int ri = 0; ri < rn; ri++) {
                     const char* w = kFreqWordEn(rIdx[ri]);
@@ -986,20 +1043,31 @@ static ET9STATUS owned_pst_v2(void* ctx) {
                     float s = rGeo[ri] - (wf_c / 100.0f) * (kFreqZipfEn[rIdx[ri]] / 10.0f);
                     if (echoNonword && !strcmp(w, lspell)) s += we_c / 100.0f;
                     if (wd_c > 0 && echoNonword && is_double_expansion(w, lspell)) s -= wd_c / 100.0f;
-                    if (dwell_on && dbl_dwell_support(g_kdb_model, sp, g_n, w, dwell_thr)) s -= dwell_w / 100.0f;
+                    if (dwell_on && dbl_dwell_support(model, sp, g_n, w, dwell_thr)) s -= dwell_w / 100.0f;
                     int rk = kFreqRankEn[rIdx[ri]];
                     if (s < bestScore - 1e-4f || (s < bestScore + 1e-4f && rk < bestRank)) {
-                        bestScore = s; bestGeo = rGeo[ri]; bestIdx = 100 + ri; bestRank = rk; int j = 0;
-                        for (; w[j] && j < (int)sizeof(bestw) - 1; j++) bestw[j] = w[j];
-                        bestw[j] = 0;
+                        bestScore = s; bestGeo = rGeo[ri]; bestIdx = 100 + ri; bestRank = rk;
+                        best_len = 0;
+                        for (; w[best_len] && best_len < 63; best_len++) best_word[best_len] = w[best_len];
+                        memcpy(bestw, w, best_len);
+                        bestw[best_len] = 0;
                     }
                 }
                 if (diag && rn) XT9KDB_LOGI("ownRecall top: %s", rlog);
             }
+            if (ru_data) {
+                int len = xt9kdb_recall_ru(&rpath, ru_data, ru_size, wf_c / 100.0f,
+                        best_word, &bestGeo, &bestScore);
+                if (len) {
+                    best_len = len;
+                    bestIdx = 100;
+                    strcpy(bestw, "<ru lexicon>");
+                }
+            }
             int declined = (rankmax > 0 && bestIdx >= 0 && bestGeo * 100.0f > (float)rankmax);
             if (bestIdx >= 0 && !declined) {
-                int j = 0; for (; j < (int)sizeof(g_gesture_word) - 1 && bestw[j]; j++) g_gesture_word[j] = bestw[j];
-                g_gesture_word[j] = 0;
+                memcpy(g_gesture_word, best_word, best_len * sizeof(*best_word));
+                g_gesture_word[best_len] = 0;
                 g_gesture_word_seq = xt9kdb_rank_seq();
             }
             XT9KDB_LOGD("ownRankC: count=%u best='%s' score=%.2f%s seq=%u",
@@ -1169,6 +1237,10 @@ static ET9U32            g_rank_seq;    /* deposit sequence, the consume-once ke
 void xt9kdb_rank_snapshot_store(void) {
     memcpy(g_rank_buf, g_buf, sizeof(g_buf[0]) * g_n);
     g_rank_n = g_n;
+    const ET9KdbLoaded* model = xt9kdb_gesture_model();
+    for (ET9U32 i = 0; i < g_rank_n; i++) {
+        gesture_point(model, g_buf[i].x, g_buf[i].y, &g_rank_buf[i].x, &g_rank_buf[i].y);
+    }
     g_rank_seq++;
     XT9KDB_LOGD("rank snapshot: seq=%u n=%u", g_rank_seq, g_rank_n);
 }

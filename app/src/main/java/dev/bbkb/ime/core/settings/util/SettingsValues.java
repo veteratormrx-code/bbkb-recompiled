@@ -823,7 +823,8 @@ public final class SettingsValues {
     }
 
     private static boolean loadOnKeyPredictionsSetting(SharedPreferences sharedPreferences, Resources resources) {
-        return sharedPreferences.getBoolean("on_key_predictions", resources.getBoolean(R.bool.config_default_on_key_predictions));
+        return dev.bbkb.ime.keyboard.auxbar.CompactToolbar.onKeyPredictions(
+                sharedPreferences, resources.getBoolean(R.bool.config_default_on_key_predictions));
     }
 
     private static boolean loadEmojiPredictionsSetting(SharedPreferences sharedPreferences, Resources resources) {

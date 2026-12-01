@@ -43,8 +43,8 @@ android {
         applicationId = "dev.bbkb.ime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1453
-        versionName = "5.1.3"
+        versionCode = 1454
+        versionName = "5.1.4"
 
         // arm64 only: the engine blob exists for no other ABI. Also filters AAR native libs.
         ndk {

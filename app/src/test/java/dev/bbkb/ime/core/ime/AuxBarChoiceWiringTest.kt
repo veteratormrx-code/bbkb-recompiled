@@ -15,6 +15,7 @@ import dev.bbkb.ime.core.settings.util.SettingsValues
 import dev.bbkb.ime.core.textinput.connection.EditorCapabilities
 import dev.bbkb.ime.keyboard.KeyboardSwitcher
 import dev.bbkb.ime.keyboard.auxbar.AuxBarManager
+import dev.bbkb.ime.keyboard.auxbar.CompactToolbar
 import dev.bbkb.ime.keyboard.auxbar.suggestions.FlickSuggestionView
 import dev.bbkb.ime.keyboard.inputboard.UnifiedBoardCoordinator
 import dev.bbkb.ime.keyboard.inputboard.UnifiedInputBoardManager
@@ -148,6 +149,49 @@ class AuxBarChoiceWiringTest {
         prefs().edit().putString("pref_suggestion_place", "strip").commit()
         field()
         assertEquals(AuxBarChoice.FieldBar.STRIP, coordinator.fieldBar())
+        assertFalse(SettingsManager.getInstance().settingsValues.isOnKeyPredictionsEnabled)
+    }
+
+    @Test
+    fun allSuggestionPlacesUpdateBothSwitchesAndRouteWords() {
+        touchOnlyPhone()
+        val places = listOf(
+            Triple(CompactToolbar.SUGGEST_CLASSIC, true, false),
+            Triple(CompactToolbar.SUGGEST_STRIP, false, true),
+            Triple(CompactToolbar.SUGGEST_BOTH, true, true),
+            Triple(CompactToolbar.SUGGEST_NONE, false, false),
+        )
+        for ((previous, _, _) in places) {
+            for ((place, onKeys, strip) in places) {
+                for (selection in listOf(previous, place)) {
+                    prefs().edit().also { CompactToolbar.writeSuggestionPlace(it, selection) }.commit()
+                }
+                field()
+                val sv = SettingsManager.getInstance().settingsValues
+                assertEquals(place, CompactToolbar.suggestionPlace(prefs()))
+                assertEquals(place, onKeys, prefs().getBoolean(CompactToolbar.PREF_ON_KEY_PREDICTIONS, !onKeys))
+                assertEquals(place, onKeys, prefs().getBoolean(CompactToolbar.PREF_SPACE_PREDICTION, !onKeys))
+                assertEquals(place, onKeys, sv.isOnKeyPredictionsEnabled)
+                assertEquals(place, onKeys, CompactToolbar.spacePrediction(prefs()))
+                assertEquals(place, strip, CompactToolbar.wordsInStrip(context))
+                assertEquals(place, strip, coordinator.shouldShowSuggestionStrip(
+                    sv, true, SubtypeManager.getInstance().currentSubtype,
+                ))
+            }
+        }
+    }
+
+    @Test
+    fun legacyOnKeySwitchesCannotOverrideAnExclusivePlace() {
+        for (place in listOf(CompactToolbar.SUGGEST_STRIP, CompactToolbar.SUGGEST_NONE)) {
+            prefs().edit().putString(CompactToolbar.PREF_SUGGESTIONS, place)
+                .putBoolean(CompactToolbar.PREF_ON_KEY_PREDICTIONS, true)
+                .putBoolean(CompactToolbar.PREF_SPACE_PREDICTION, true)
+                .commit()
+            field()
+            assertFalse(SettingsManager.getInstance().settingsValues.isOnKeyPredictionsEnabled)
+            assertFalse(CompactToolbar.spacePrediction(prefs()))
+        }
     }
 
     /** "None" keeps the tool row and does not put words on the strip. */

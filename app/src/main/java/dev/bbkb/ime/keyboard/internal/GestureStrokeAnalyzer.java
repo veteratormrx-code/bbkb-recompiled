@@ -91,6 +91,29 @@ public final class GestureStrokeAnalyzer {
         return this.mEventTimes.getLength();
     }
 
+    boolean hasTurn(int endX, int endY) {
+        int size = getLength();
+        if (size < 3 || mKeyWidth <= 0) return false;
+        int startX = mXCoordinates.get(0);
+        int startY = mYCoordinates.get(0);
+        double dx = endX - startX;
+        double dy = endY - startY;
+        double length = Math.hypot(dx, dy);
+        double deviation = 0.4 * mKeyWidth;
+        for (int i = 1; i < size; i++) {
+            double x = mXCoordinates.get(i) - startX;
+            double y = mYCoordinates.get(i) - startY;
+            if (length < deviation) {
+                if (Math.hypot(x, y) > mKeyWidth) return true;
+            } else {
+                double along = (x * dx + y * dy) / length;
+                if (Math.abs(x * dy - y * dx) > deviation * length ||
+                        along < -deviation || along > length + deviation) return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * @param x x
      * @param y y

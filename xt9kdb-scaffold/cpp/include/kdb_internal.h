@@ -159,10 +159,12 @@ int xt9kdb_key_code_at(float sx, float sy, float* axo, float* ayo);
  * ranking. The only path source the owned ranker may use. */
 void xt9kdb_rank_snapshot_store(void);
 int  xt9kdb_rank_sample(ET9U32 idx, float* x, float* y);
+const ET9KdbLoaded* xt9kdb_gesture_model(void);
+void xt9kdb_set_vkb_gesture_keys(int width, int height, const int* keys, int count);
 ET9U32 xt9kdb_rank_seq(void);   /* deposit sequence number; bridge consumes each seq once */
 /* Take (consume-once) the deposit-ranked gesture word for `seq`; returns length, 0 if none.
  * Filled synchronously in owned_pst_v2. */
-int  xt9kdb_take_gesture_word(ET9U32 seq, char* out, int outsz);
+int  xt9kdb_take_gesture_word(ET9U32 seq, ET9SYMB* out, int outsz);
 /* zipf*10 of a lowercase ASCII word from kdb_freq_en.h; 0 = absent. The Java typed-word guard uses
  * it to weigh apostrophe insertion (well->we'll stays "well", cant->can't goes through). */
 int  xt9kdb_word_zipf10(const char* w);
@@ -241,6 +243,7 @@ float xt9kdb_rank_score(const ET9KdbLoaded* m, const Xt9DecParams* p,
  * `m` and `p`, and the path buffer it came from is reused, so never cache it across gestures. */
 #define XT9_RANK_N 32
 #define XT9_RANK_PREPARED 1
+#define XT9_RANK_RU_LETTERS 33
 typedef struct { float x, y; } Xt9RankPt;
 typedef struct {
     const ET9KdbLoaded* m;
@@ -249,11 +252,18 @@ typedef struct {
     Xt9RankPt first, last;      /* path endpoints, for the anchor term */
     float     plen;             /* path arc length in key units */
     ET9S16    letterKey[26];    /* a..z -> first key index carrying that keyCode, -1 = none */
+    ET9S16    russianKey[XT9_RANK_RU_LETTERS]; /* а..я, then ё */
     int       ok;               /* 0: unscorable (every score returns 1e9) */
 } Xt9RankPath;
 void  xt9kdb_rank_prepare(Xt9RankPath* rp, const ET9KdbLoaded* m, const Xt9DecParams* p,
                           const Xt9DecPt* path, ET9U32 pathN);
 float xt9kdb_rank_score_prepared(const Xt9RankPath* rp, const char* word, int listIndex);
+float xt9kdb_rank_score_symbols(const Xt9RankPath* rp, const ET9SYMB* word, int len, int listIndex);
+int xt9kdb_rank_ru_letter(ET9SYMB code);
+float xt9kdb_rank_key_distance(const Xt9RankPath* rp, Xt9RankPt point, int key);
+int xt9kdb_recall_ru(const Xt9RankPath* rp, const unsigned char* data, size_t size,
+                     float freq_weight, ET9SYMB* word, float* geo, float* score);
+float xt9kdb_ru_frequency(const unsigned char* data, size_t size, const ET9SYMB* word, int len);
 
 /* Recall-index selfcheck (kdb_trace.c): the live O(N) (first,last)-letter bucket builder must match
  * the reference O(26*26*N) builder byte for byte. corrupt != 0 flips one reference entry (negative

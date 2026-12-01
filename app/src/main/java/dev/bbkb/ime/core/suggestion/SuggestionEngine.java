@@ -153,7 +153,9 @@ public final class SuggestionEngine {
         SuggestionResult perfLogger = this.mDictionaryLoader.generateSuggestions(composingTracker, prevWordsInfo, proximityGrid, stripSettings, 0);
         dropLearnedOnlyWords(perfLogger.getSuggestions(), composingText, perfLogger.locale);
         if (!this.mBlockAutoCorrect) {
-            dev.bbkb.ime.modernlexicon.ModernLexicon.merge(context, composingText, perfLogger.getSuggestions(), perfLogger.locale);
+            dev.bbkb.ime.modernlexicon.ModernLexicon.merge(context, composingText,
+                    perfLogger.getSuggestions(), perfLogger.locale,
+                    !composingTracker.isGestureInput && !typedWordIsValid);
         }
         ArrayList<SuggestedWords.SuggestedWordInfo> suggestions = applyCaseTransform(composingTracker, perfLogger, trailingApostrophes);
         java.util.List<String> crossScript = bilingual
@@ -268,6 +270,18 @@ public final class SuggestionEngine {
 
     private void getPredictions(Context context, ComposingSnapshot composingTracker, PrevWordsInfo prevWordsInfo, ProximityGrid proximityGrid, SuggestionStripSettings stripSettings, int suggestionType, SuggestionCallback callback) {
         SuggestionResult perfLogger = this.mDictionaryLoader.generateSuggestions(composingTracker, prevWordsInfo, proximityGrid, stripSettings, 1);
+        ArrayList<SuggestedWords.SuggestedWordInfo> predictions = perfLogger.getSuggestions();
+        String composingText = composingTracker.text;
+        boolean userTypedUppercase = composingText.length() > 0 && Character.isUpperCase(composingText.codePointAt(0));
+        boolean shouldCapitalize = composingTracker.isStartOfSentence || userTypedUppercase;
+        boolean allCaps = composingTracker.isAllCaps;
+        if (!predictions.isEmpty() && predictions.get(0).nuanceWordInfo != null
+                && predictions.get(0).nuanceWordInfo.gestureSeq > 0) {
+            // The sequence belongs to the recognized word. Keep it first even on a repeated swipe.
+            predictions.set(0, transformCase(predictions.get(0), perfLogger.locale, allCaps, shouldCapitalize, 0));
+            callback.onSuggestionsReady(new SuggestedWords(predictions, null, true, false, suggestionType));
+            return;
+        }
         dropLearnedOnlyWords(perfLogger.getSuggestions(), null, perfLogger.locale);
         if (!this.mBlockAutoCorrect && prevWordsInfo != null) {
             String phraseContext = prevWordsInfo.getContextBefore();
@@ -285,26 +299,19 @@ public final class SuggestionEngine {
                     next.addAll(Math.min(2, next.size()), other);
                 }
             }
-            ArrayList<SuggestedWords.SuggestedWordInfo> candidates = perfLogger.getSuggestions();
-            int insertion = Math.min(1, candidates.size());
+            int insertion = Math.min(1, predictions.size());
             for (String word : next) {
-                if (candidates.stream().anyMatch(item -> item.word.equalsIgnoreCase(word))) continue;
-                candidates.add(Math.min(insertion++, candidates.size()), new SuggestedWords.SuggestedWordInfo(
+                if (predictions.stream().anyMatch(item -> item.word.equalsIgnoreCase(word))) continue;
+                predictions.add(Math.min(insertion++, predictions.size()), new SuggestedWords.SuggestedWordInfo(
                         word, 10_000, 7, dev.bbkb.ime.core.engine.Dictionary.DICTIONARY_HARDCODED,
-                        -1, candidates.size(), null));
+                        -1, predictions.size(), null));
             }
         }
-        ArrayList<SuggestedWords.SuggestedWordInfo> predictions = perfLogger.getSuggestions();
         // Same rule as corrections: keep the engine emoji when emojibase has nothing to put
         // above the period. After a space, composing is empty and the emoji is still the one
         // for the word that space finished.
         EmojibaseStripSuggestion.apply(context, predictions, composingTracker.text, emojiContext(composingTracker, prevWordsInfo), perfLogger.locale);
         int size = predictions.size();
-        boolean isStartOfSentence = composingTracker.isStartOfSentence;
-        String composingText = composingTracker.text;
-        boolean userTypedUppercase = composingText.length() > 0 && Character.isUpperCase(composingText.codePointAt(0));
-        boolean shouldCapitalize = isStartOfSentence || userTypedUppercase;
-        boolean allCaps = composingTracker.isAllCaps;
         for (int i = 0; i < size; i++) {
             predictions.set(i, transformCase(predictions.get(i), perfLogger.locale, allCaps, shouldCapitalize, 0));
         }

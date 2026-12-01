@@ -790,10 +790,18 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
         boolean flingsWanted = !this.mGestureInputAvailability.isVkbGestureInputEnabled()
                 || sv.isVkbSwipeGesturesEnabled
                 || (sv.isOnKeyPredictionsEnabled && sv.isPredictionsEnabled);
-        if (flingsWanted && !isShowingMoreKeysPanel() && !c1084tM7596a.isSlideboardDragging() && (c0924a = this.mGestureDetector) != null && c0924a.onTouchEvent(motionEvent)) {
-            dev.bbkb.ime.keyboard.internal.EngineTouch.cancel("MainKeyboardView.multiPointer", pointerId);
-            c1084tM7596a.cancelTracking();
-            return true;
+        if (flingsWanted && !isShowingMoreKeysPanel() && !c1084tM7596a.isSlideboardDragging() && (c0924a = this.mGestureDetector) != null) {
+            int action = motionEvent.getActionMasked();
+            int pointerIndex = motionEvent.getActionIndex();
+            if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                    && c1084tM7596a.isTurningWordSwipe(
+                            (int) motionEvent.getX(pointerIndex), (int) motionEvent.getY(pointerIndex))) {
+                c0924a.cancel();
+            } else if (c0924a.onTouchEvent(motionEvent)) {
+                dev.bbkb.ime.keyboard.internal.EngineTouch.cancel("MainKeyboardView.multiPointer", pointerId);
+                c1084tM7596a.cancelTracking();
+                return true;
+            }
         }
         c1084tM7596a.processMotionEvent(motionEvent, this.mKeyDetector);
         return true;

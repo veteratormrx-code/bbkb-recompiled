@@ -158,7 +158,8 @@ int xt9kdb_point_to_candidates(const ET9KdbLoaded* m, float x, float y,
     float bestd[12]; int besti[12]; int n = 0;
     for (ET9U16 i = 0; i < m->keyCount; i++) {
         const ET9KdbKey* k = &m->keys[i];
-        if (!(k->keyCode >= 'a' && k->keyCode <= 'z')) continue;   /* ambiguity is over letters */
+        ET9SYMB code = k->keyCode;
+        if (!(code >= 'a' && code <= 'z') && xt9kdb_rank_ru_letter(code) < 0) continue;
         float dx = x - (float)(k->cx + k->biasX), dy = y - (float)(k->cy + k->biasY);
         float d = dx * dx + dy * dy;
         if (n < cap || d < bestd[n - 1]) {

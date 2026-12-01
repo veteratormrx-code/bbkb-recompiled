@@ -43,6 +43,14 @@ class BbdLexiconLookupTest {
         assertEquals(false, ModernLexicon.hasCloseAlternative("рпивет", "привет", russian, lexicon.lookupExactEdits("рпивет")))
     }
 
+    @Test
+    fun nearbyEditsRecoverAWordWithTwoWrongKeysAndAnOptionalMissingLetter() {
+        val neighbors = mapOf('р' to "пол", 'и' to "мть")
+        for (typo in listOf("Ррвеи", "Рривеи")) {
+            assertEquals("привет", lexicon.lookupNearbyEdits(typo, neighbors).first().word)
+        }
+    }
+
     private fun first(typed: String): String =
         lexicon.lookupWithPrefixTypos(typed, 8, emptyMap()).first().word
 }

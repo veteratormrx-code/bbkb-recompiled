@@ -33,6 +33,10 @@ public class GesturePathTracker {
         this.mGestureStrokeAnalyzer.setKeyboardGeometry(keyWidth, keyboardHeight);
     }
 
+    boolean hasTurn(int endX, int endY) {
+        return mGestureStrokeAnalyzer.hasTurn(endX, endY);
+    }
+
     public int getGestureElapsedTime(long eventTime) {
         return (int) (eventTime - this.mGestureStartTime);
     }

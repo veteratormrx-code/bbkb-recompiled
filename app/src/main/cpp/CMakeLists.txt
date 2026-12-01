@@ -28,6 +28,7 @@ set(XT9KDB_SRCS
     ${XT9KDB_DIR}/src/kdb_trace.c
     ${XT9KDB_DIR}/src/kdb_decode.c
     ${XT9KDB_DIR}/src/kdb_rank.c
+    ${XT9KDB_DIR}/src/kdb_ru_recall.c
     ${XT9KDB_DIR}/src/kdb_nkl.c)
 if(XT9KDB_CUTOVER)
     # No debug JNI glue — but the variant JNI (device KDB variants) ships in both modes.

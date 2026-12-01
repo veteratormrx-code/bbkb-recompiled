@@ -705,9 +705,13 @@ public final class PointerTracker extends AbstractDrawingHandler {
         }
         if (sGestureEnabledProvider.isGestureInputEnabled() && motionEvent != null) {
             int iFindPointerIndex = motionEvent.findPointerIndex(this.mPointerId);
-            int historySize = motionEvent.getHistorySize();
+            int historySize = iFindPointerIndex < 0 ? 0 : motionEvent.getHistorySize();
             for (int i3 = 0; i3 < historySize; i3++) {
-                onGestureMoveEvent((int) motionEvent.getHistoricalX(iFindPointerIndex, i3), (int) motionEvent.getHistoricalY(iFindPointerIndex, i3), motionEvent.getHistoricalEventTime(i3), false, null);
+                int sampleX = (int) motionEvent.getHistoricalX(iFindPointerIndex, i3);
+                int sampleY = (int) motionEvent.getHistoricalY(iFindPointerIndex, i3);
+                long sampleTime = motionEvent.getHistoricalEventTime(i3);
+                onGestureMoveEvent(sampleX, sampleY, sampleTime, false, null);
+                EngineTouch.move("PointerTracker.onMoveEvent/history", this.mPointerId, sampleX, sampleY, sampleTime);
             }
         }
         if (isShowingMoreKeysPanel()) {
@@ -718,6 +722,11 @@ public final class PointerTracker extends AbstractDrawingHandler {
         onMoveEventInternal(x, y, eventTime, motionEvent);
         if (InputPathDebug.on()) android.util.Log.i("CKB_SWIPE_TYPE_DEBUG", "PointerTracker.touchMove: pointerId=" + this.mPointerId + " x=" + x + " y=" + y + " time=" + eventTime);
         EngineTouch.move("PointerTracker.onMoveEvent", this.mPointerId, x, y, eventTime);
+    }
+
+    /** A turning word trace takes priority over a directional fling with the same endpoints. */
+    public boolean isTurningWordSwipe(int endX, int endY) {
+        return sInGesture && mInGesture && mGesturePathTracker.hasTurn(endX, endY);
     }
 
     private void startTrackingNewKey(Key key, int x, int y, long eventTime) {

@@ -533,13 +533,12 @@ public class InputViewCoordinator implements KeyboardSwitcher.SwitcherCallbacks,
             return false;
         }
         // The flick-suggestion view owns predictions instead of the strip when all of these hold.
-        // "Strip" is the word home even while on-key suggestions are enabled.
         boolean flickViewOwnsPredictions = hasFlickSuggestionView()
                 && ResourceLocaleUtils.isNonCjkLanguage(inputMethodSubtype)
                 && settingsValues.isPredictionsEnabled
                 && settingsValues.isOnKeyPredictionsEnabled
                 && isOnScreenKeyboardVisible
-                && !suggestionPlaceIs(CompactToolbar.SUGGEST_STRIP);
+                && suggestionPlaceIs(CompactToolbar.SUGGEST_CLASSIC);
         return !flickViewOwnsPredictions;
     }
 

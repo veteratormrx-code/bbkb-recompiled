@@ -635,7 +635,9 @@ public final class KeyboardSwitcher implements SymbolPageProvider, KeyboardLayou
             // against the new layout (FIFO). The main thread never waits for the engine lock.
             // The Gesture Lab key-grid capture rides the same op; needsCapture() is a cost guard
             // only (repeated getKeys() reads do not perturb the engine; the shim at 0x20fc0 is pure).
-            final LayoutSync sync = new LayoutSync(vkbSync, localeStr, width, height,
+            int[] gestureKeys = vkbSync && c0965eM6834l.mId.isAlphabetKeyboard()
+                    ? gestureKeyBounds(c0965eM6834l) : null;
+            final LayoutSync sync = new LayoutSync(vkbSync, localeStr, width, height, gestureKeys,
                     isTouchKb && dev.bbkb.ime.core.gesture.arbiter.CkbKeyGridCapture.INSTANCE.needsCapture(width, height)
                             ? this.blackberryIme : null);
             sLastLayoutSync = sync;
@@ -644,6 +646,23 @@ public final class KeyboardSwitcher implements SymbolPageProvider, KeyboardLayou
         } else {
             if (InputPathDebug.on()) android.util.Log.w("CKB_SWIPE_TYPE_DEBUG", "KeyboardSwitcher.syncKeyboardLayout: getCurrentKeyboard() returned NULL — layout NOT synced to NuanceSDK");
         }
+    }
+
+    private static int[] gestureKeyBounds(Keyboard keyboard) {
+        int[] bounds = new int[keyboard.getKeys().size() * 6];
+        int i = 0;
+        for (Key key : keyboard.getKeys()) {
+            int code = Character.toLowerCase(key.getCode());
+            if (code > Character.MAX_VALUE || !Character.isLetter(code)) continue;
+            int alternate = Character.toLowerCase(key.getLongPressCode());
+            bounds[i++] = code;
+            bounds[i++] = key.getX();
+            bounds[i++] = key.getY();
+            bounds[i++] = key.getX() + key.getWidth() - 1;
+            bounds[i++] = key.getY() + key.getHeight() - 1;
+            bounds[i++] = alternate <= Character.MAX_VALUE && Character.isLetter(alternate) ? alternate : 0;
+        }
+        return java.util.Arrays.copyOf(bounds, i);
     }
 
     /**
@@ -680,21 +699,23 @@ public final class KeyboardSwitcher implements SymbolPageProvider, KeyboardLayou
         final String localeStr;
         final int width;
         final int height;
+        final int[] gestureKeys;
         /** Non-null when the Gesture Lab key grid should be captured after the sync. */
         final android.content.Context captureContext;
 
-        LayoutSync(boolean vkbSync, String localeStr, int width, int height,
+        LayoutSync(boolean vkbSync, String localeStr, int width, int height, int[] gestureKeys,
                 android.content.Context captureContext) {
             this.vkbSync = vkbSync;
             this.localeStr = localeStr;
             this.width = width;
             this.height = height;
+            this.gestureKeys = gestureKeys;
             this.captureContext = captureContext;
         }
 
         LayoutSync withoutGridCapture() {
             return captureContext == null ? this
-                    : new LayoutSync(vkbSync, localeStr, width, height, null);
+                    : new LayoutSync(vkbSync, localeStr, width, height, gestureKeys, null);
         }
 
         void apply() {
@@ -702,6 +723,7 @@ public final class KeyboardSwitcher implements SymbolPageProvider, KeyboardLayou
             com.blackberry.nuanceshim.NuanceSDK engine = NuanceSDKManager.getInstance();
             if (engine == null) return;
             engine.syncKeyboardLayout(vkbSync, localeStr, width, height);
+            com.blackberry.nuanceshim.Xt9KdbVariant.setVkbGestureKeys(width, height, gestureKeys);
             if (captureContext != null) {
                 try {
                     dev.bbkb.ime.core.gesture.arbiter.CkbKeyGridCapture.INSTANCE.capture(

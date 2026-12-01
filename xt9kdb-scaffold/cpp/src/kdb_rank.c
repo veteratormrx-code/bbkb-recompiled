@@ -1,7 +1,7 @@
 /* kdb_rank.c: owned gesture ranker. Scores a candidate against the swipe by comparing the path to
  * the polyline through its letters' key centres; recall stays with the blob's tap matcher. Distances
  * are in key units (x / RADX, y / local row-band height), so tolerance is per row. Lower is better:
- *   shape    mean distance between N arc-length-resampled points of path vs ideal polyline
+ *   shape    distance between N arc-length-resampled points of path vs ideal polyline
  *   anchors  start-to-first-key + end-to-last-key distance (swipes begin and end deliberately)
  *   lenMis   relative path-length mismatch;  list  tiny bonus for the generator's order
  * total = shape + W_ANCHOR*anchors + W_LEN*lenMis + W_LIST*listIndex */
@@ -83,17 +83,40 @@ static int resample(const void* in, size_t stride, int n, RPt* out) {
 }
 
 /* ideal polyline: the word's letters' key centres, case-folded; non-letters skipped ("he'll") */
-static int word_ideal(const Xt9RankPath* rp, const char* word, RPt* out, int max) {
+int xt9kdb_rank_ru_letter(ET9SYMB code) {
+    if (code >= 0x0410 && code <= 0x042f) return code - 0x0410;
+    if (code >= 0x0430 && code <= 0x044f) return code - 0x0430;
+    if (code == 0x0401 || code == 0x0451) return 32;
+    return -1;
+}
+
+float xt9kdb_rank_key_distance(const Xt9RankPath* rp, RPt point, int key) {
+    if (key < 0) return 1e9f;
+    return kdist(rp->p, point.x, point.y, rp->m->keys[key].cx, rp->m->keys[key].cy);
+}
+
+static int word_ideal(const Xt9RankPath* rp, const ET9SYMB* word, int len, RPt* out, int* russian) {
     int n = 0;
-    for (const char* c = word; *c && n < max; c++) {
-        char lc = (char)tolower((unsigned char)*c);
-        if (lc < 'a' || lc > 'z') continue;
-        int k = rp->letterKey[lc - 'a'];
-        if (k < 0) continue;
+    int unmapped = 0;
+    for (int i = 0; i < len; i++) {
+        ET9SYMB code = word[i];
+        if (code == '\'' || code == 0x2019 || code == '-') continue;
+        if (code >= 'A' && code <= 'Z') code += 'a' - 'A';
+        int k = -1;
+        int ru = xt9kdb_rank_ru_letter(code);
+        if (code >= 'a' && code <= 'z') k = rp->letterKey[code - 'a'];
+        else if (ru >= 0) {
+            k = rp->russianKey[ru];
+            *russian = 1;
+        }
+        if (k < 0) {
+            unmapped = 1;
+            continue;
+        }
         out[n].x = (float)rp->m->keys[k].cx; out[n].y = (float)rp->m->keys[k].cy;
         n++;
     }
-    return n;
+    return *russian && unmapped ? 0 : n;
 }
 
 /* Precomputes the gesture-only parts of a score (one swipe meets up to ~1,560 candidates). The
@@ -104,9 +127,19 @@ void xt9kdb_rank_prepare(Xt9RankPath* rp, const ET9KdbLoaded* m, const Xt9DecPar
     if (!m || !p || !path || !pathN) return;
     rp->m = m; rp->p = p;
     for (int c = 0; c < 26; c++) rp->letterKey[c] = -1;
+    for (int c = 0; c < XT9_RANK_RU_LETTERS; c++) rp->russianKey[c] = -1;
     for (ET9U16 i = 0; i < m->keyCount; i++) {   /* first key per letter wins */
         ET9U16 kc = m->keys[i].keyCode;
         if (kc >= 'a' && kc <= 'z' && rp->letterKey[kc - 'a'] < 0) rp->letterKey[kc - 'a'] = (ET9S16)i;
+        int ru = xt9kdb_rank_ru_letter(kc);
+        if (ru >= 0 && rp->russianKey[ru] < 0) rp->russianKey[ru] = (ET9S16)i;
+    }
+    for (ET9U16 i = 0; i < m->keyCount; i++) {
+        const ET9KdbKey* key = &m->keys[i];
+        for (int c = 1; c < key->codeCount; c++) {
+            int ru = xt9kdb_rank_ru_letter(key->codes[c]);
+            if (ru >= 0 && rp->russianKey[ru] < 0) rp->russianKey[ru] = (ET9S16)i;
+        }
     }
     ET9U32 pn = pathN > RANK_PATH_CAP ? RANK_PATH_CAP : pathN;
     resample(path, sizeof *path, (int)pn, rp->rp);
@@ -119,18 +152,41 @@ void xt9kdb_rank_prepare(Xt9RankPath* rp, const ET9KdbLoaded* m, const Xt9DecPar
     rp->ok = 1;
 }
 
-/* Scores one candidate against a prepared gesture. Lower is better; 1e9 if unscorable. */
-float xt9kdb_rank_score_prepared(const Xt9RankPath* rp, const char* word, int listIndex) {
+/* Allow a corner to occur a few samples earlier or later when a user rounds it off.
+ * The diagonal term still compares absolute locations, and both endpoints stay fixed. */
+static float warped_shape(const Xt9RankPath* rp, const RPt* ideal) {
+    enum { BAND = 4 };
+    float rows[2][RANK_N + 1];
+    for (int j = 0; j <= RANK_N; j++) rows[0][j] = 1e9f;
+    rows[0][0] = 0;
+    for (int i = 1; i <= RANK_N; i++) {
+        float* prev = rows[(i - 1) & 1];
+        float* cur = rows[i & 1];
+        int lo = i > BAND ? i - BAND : 1;
+        int hi = i + BAND < RANK_N ? i + BAND : RANK_N;
+        cur[lo - 1] = 1e9f;
+        for (int j = lo; j <= hi; j++) {
+            float cost = kdist(rp->p, rp->rp[i-1].x, rp->rp[i-1].y, ideal[j-1].x, ideal[j-1].y);
+            cur[j] = cost + fminf(prev[j-1], 0.12f + fminf(prev[j], cur[j-1]));
+        }
+        if (hi < RANK_N) cur[hi + 1] = 1e9f;
+    }
+    return rows[RANK_N & 1][RANK_N] / RANK_N;
+}
+
+float xt9kdb_rank_score_symbols(const Xt9RankPath* rp, const ET9SYMB* word, int len, int listIndex) {
     RPt ideal[64], ri[RANK_N];
-    if (!rp || !rp->ok || !word || !word[0]) return 1e9f;
+    if (!rp || !rp->ok || !word || len <= 0 || len > 64) return 1e9f;
     const Xt9DecParams* p = rp->p;
-    int in = word_ideal(rp, word, ideal, 64);
+    int russian = 0;
+    int in = word_ideal(rp, word, len, ideal, &russian);
     if (in == 0) return 1e9f;
     resample(ideal, sizeof *ideal, in, ri);
     float shape = 0.0f;
     for (int i = 0; i < RANK_N; i++)
         shape += kdist(p, rp->rp[i].x, rp->rp[i].y, ri[i].x, ri[i].y);
     shape /= RANK_N;
+    if (russian) shape = 0.45f * shape + 0.55f * warped_shape(rp, ri);
     float anchors = kdist(p, rp->first.x, rp->first.y, ideal[0].x, ideal[0].y)
                   + kdist(p, rp->last.x, rp->last.y, ideal[in-1].x, ideal[in-1].y);
     float plen = rp->plen, ilen = 0.0f;
@@ -140,6 +196,18 @@ float xt9kdb_rank_score_prepared(const Xt9RankPath* rp, const char* word, int li
                                   : fabsf(plen - ilen);   /* near-zero ideal (single key): absolute */
     return shape + XT9_RANK_W_ANCHOR * anchors + XT9_RANK_W_LEN * lenMis
                  + XT9_RANK_W_LIST * (float)listIndex;
+}
+
+/* ASCII candidates from the English recall table and the host tools. */
+float xt9kdb_rank_score_prepared(const Xt9RankPath* rp, const char* word, int listIndex) {
+    if (!word) return 1e9f;
+    ET9SYMB symbols[64];
+    int len = 0;
+    for (; *word && len < 64; word++) {
+        unsigned char c = (unsigned char)*word;
+        if (isalpha(c) && c < 128) symbols[len++] = c;
+    }
+    return xt9kdb_rank_score_symbols(rp, symbols, len, listIndex);
 }
 
 /* One-shot form for scoring a few words per gesture. */

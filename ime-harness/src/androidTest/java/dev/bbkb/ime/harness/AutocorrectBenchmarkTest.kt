@@ -198,14 +198,24 @@ class AutocorrectBenchmarkTest {
     }
 
     private fun swipe(fromX: Int, toX: Int, y: Int, steps: Int = 6, stepMs: Long = 18) {
+        swipePath(listOf(fromX to y, toX to y), steps, stepMs)
+    }
+
+    private fun swipePath(points: List<Pair<Int, Int>>, steps: Int, stepMs: Long) {
         val downTime = SystemClock.uptimeMillis()
-        for (index in 0..steps) {
+        val total = (points.size - 1) * steps
+        for (index in 0..total) {
             val action = when (index) {
                 0 -> MotionEvent.ACTION_DOWN
-                steps -> MotionEvent.ACTION_UP
+                total -> MotionEvent.ACTION_UP
                 else -> MotionEvent.ACTION_MOVE
             }
-            val x = fromX + (toX - fromX) * index / steps
+            val segment = (index / steps).coerceAtMost(points.size - 2)
+            val position = index - segment * steps
+            val (fromX, fromY) = points[segment]
+            val (toX, toY) = points[segment + 1]
+            val x = fromX + (toX - fromX) * position / steps
+            val y = fromY + (toY - fromY) * position / steps
             val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
                 x.toFloat(), y.toFloat(), 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -215,6 +225,105 @@ class AutocorrectBenchmarkTest {
                 event.recycle()
             }
             SystemClock.sleep(stepMs)
+        }
+    }
+
+    @Test
+    fun russianSwipeAndTypoSuggestions() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue("requires Russian and swipe typing enabled",
+            InstrumentationRegistry.getArguments().getString("russianSwipe") == "true")
+        val serviceInfo = instrumentation.uiAutomation.serviceInfo
+        serviceInfo.flags = serviceInfo.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        instrumentation.uiAutomation.serviceInfo = serviceInfo
+        scenarioRef = ActivityScenario.launch(HarnessActivity::class.java)
+        try {
+            scenarioRef.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content)
+                    .findViewWithTag<EditText>("prose")
+                editor.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            focusEditorByTap()
+            val deadline = SystemClock.uptimeMillis() + 10_000
+            while (imeWindow?.root == null && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(250)
+                scenarioRef.onActivity { activity ->
+                    activity.getSystemService(InputMethodManager::class.java)
+                        .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+            val layout = calibrate("ru", centerTopRow = true)
+            val failures = mutableListOf<String>()
+            for (word in listOf("привет", "сегодня", "работа", "спасибо", "вопрос", "погода")) {
+                clearEditor()
+                SystemClock.sleep(450)
+                swipePath(word.map { layout.letters.getValue(it) }, steps = 5, stepMs = 14)
+                SystemClock.sleep(500)
+                val actual = editorText().trim()
+                println("swipe '$word' -> '$actual'")
+                if (!actual.equals(word, ignoreCase = true)) failures.add("swipe $word -> $actual")
+            }
+            for (typo in listOf("ррвеи", "рривеи")) {
+                clearEditor()
+                SystemClock.sleep(300)
+                for (letter in typo) {
+                    val (x, y) = layout.letters.getValue(letter)
+                    tap(x, y)
+                    SystemClock.sleep(120)
+                }
+                assertEquals(typo, editorText().lowercase())
+                SystemClock.sleep(650)
+                val offered = suggestions()
+                println("typo '$typo' -> $offered")
+                if (offered.none { it.equals("привет", ignoreCase = true) }) {
+                    failures.add("typo $typo -> $offered")
+                }
+                tap(layout.space.first, layout.space.second)
+                SystemClock.sleep(300)
+                assertEquals(typo, editorText().trim().lowercase())
+            }
+            assertTrue(failures.joinToString("\n"), failures.isEmpty())
+        } finally {
+            scenarioRef.close()
+        }
+    }
+
+    @Test
+    fun suggestionPlacement() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val place = InstrumentationRegistry.getArguments().getString("suggestionPlace")
+        assumeTrue("requires a configured suggestion placement", place in listOf("classic", "strip", "both", "none"))
+        val serviceInfo = instrumentation.uiAutomation.serviceInfo
+        serviceInfo.flags = serviceInfo.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        instrumentation.uiAutomation.serviceInfo = serviceInfo
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content)
+                    .findViewWithTag<EditText>("prose")
+                editor.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(1200)
+            focusEditorByTap()
+            val keys = imeNodes()
+            val prefix = if (keys.any { it.contentDescription?.toString()?.equals("п", true) == true }) "прив" else "hell"
+            for (letter in prefix) {
+                val key = keys.first { it.contentDescription?.toString()?.equals(letter.toString(), true) == true }
+                val bounds = Rect().also(key::getBoundsInScreen)
+                tap(bounds.centerX(), bounds.centerY())
+                SystemClock.sleep(150)
+            }
+            assertEquals(prefix, editorText().lowercase())
+            SystemClock.sleep(750)
+            val root = imeRoot()
+            val strip = nodeTexts(findById(root, ":id/suggestion_recycler")).map { it.first }
+            val onKeys = nodeTexts(findById(root, ":id/flick_suggestion_view")).map { it.first }
+            assertEquals("$place strip $strip", place == "strip" || place == "both", strip.isNotEmpty())
+            assertEquals("$place keys $onKeys", place == "classic" || place == "both", onKeys.isNotEmpty())
         }
     }
 
@@ -320,7 +429,7 @@ class AutocorrectBenchmarkTest {
      * space bar is swiped to switch, and the grid is then re-measured, because the Cyrillic rows
      * hold more keys than the Latin ones and every position has to come from the keyboard itself.
      */
-    private fun calibrate(language: String = config()["language"] ?: "en"): Layout {
+    private fun calibrate(language: String = config()["language"] ?: "en", centerTopRow: Boolean = false): Layout {
         val root = imeRoot()
         val bounds = Rect()
         root.getBoundsInScreen(bounds)
@@ -353,6 +462,9 @@ class AutocorrectBenchmarkTest {
 
         // Bottom-up order: z-row, a-row, q-row.
         val rowY = intArrayOf(centreOf(letterRows[2]), centreOf(letterRows[1]), centreOf(letterRows[0]))
+        // The upward scan stops on the lower edge of the top letter row. Use the same row
+        // pitch to place the swipe through its centre without tapping the toolbar above it.
+        if (centerTopRow) rowY[0] = 2 * rowY[1] - rowY[2]
         val space = (bounds.left + SPACE_CENTRE_X * scale).toInt() to
             (hits[' ']?.let { (it[0] + it[1]) / 2 } ?: (centreOf(letterRows[0]) + (ROW_PITCH * scale).toInt()))
 

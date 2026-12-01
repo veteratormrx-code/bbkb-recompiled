@@ -39,12 +39,14 @@ object ModernLexicon {
         typed: String?,
         suggestions: ArrayList<SuggestedWords.SuggestedWordInfo>,
         locale: Locale?,
+        allowNearbyEdits: Boolean,
     ) {
         if (typed.isNullOrBlank() || typed.length < 2 || typed.any { it.isDigit() }) return
         if (!typed.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }) return
         try {
             val hits = LinkedHashMap<String, Int>()
-            for (lexeme in commonEdits(context, typed)) {
+            val exactEdits = commonEdits(context, typed)
+            for (lexeme in exactEdits) {
                 hits[lexeme.word] = lexeme.frequency
             }
             for (pack in packs) {
@@ -92,8 +94,42 @@ object ModernLexicon {
             // The mod shows the closest dictionary word first. XT9 often leads with an
             // inflected neighbor (приввет → приедет) while привет sits later or only in the pack.
             if (!typedKnown) promoteClosest(typed, suggestions, frequencies)
+            val firstAlternative = suggestions.getOrNull(1)?.let { BbdLexicon.normalize(it.word) }
+            if (allowNearbyEdits && locale?.language == "ru" && !typedKnown && exactEdits.isEmpty() &&
+                (firstAlternative == null || firstAlternative.length <= typedNorm.length ||
+                    !firstAlternative.startsWith(typedNorm))
+            ) {
+                val nearby = load(context, COMMON_PACK)?.lookupNearbyEdits(typed, neighbors).orEmpty()
+                promoteNearbyEdits(typedNorm, suggestions, nearby)
+            }
         } catch (ignored: Exception) {
             // A damaged pack must not take down the suggestion thread. "bb" and other short keys included.
+        }
+    }
+
+    private fun promoteNearbyEdits(
+        typed: String,
+        suggestions: ArrayList<SuggestedWords.SuggestedWordInfo>,
+        nearby: List<BbdLexicon.Lexeme>,
+    ) {
+        // A kind-0 entry must exist so the normal correction index still refers to a suggestion.
+        if (nearby.isEmpty() || suggestions.firstOrNull()?.let {
+                it.getKind() == 0 && BbdLexicon.normalize(it.word) == typed
+            } != true
+        ) return
+        var slot = 1
+        for (lexeme in nearby) {
+            val index = suggestions.indexOfFirst { it.word.equals(lexeme.word, ignoreCase = true) }
+            val info = if (index >= slot) {
+                suggestions.removeAt(index)
+            } else {
+                if (index >= 0) continue
+                SuggestedWords.SuggestedWordInfo(
+                    lexeme.word, lexeme.frequency, 2, Dictionary.DICTIONARY_HARDCODED,
+                    -1, suggestions.size, null,
+                )
+            }
+            suggestions.add(slot++, info)
         }
     }
 

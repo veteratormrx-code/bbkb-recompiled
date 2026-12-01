@@ -205,8 +205,8 @@ public class KeyboardXMLParser<KP extends KeyboardParams> {
     }
 
     private boolean showPredictionLad() {
-        return !this.mParams.mId.passwordInput() && dev.bbkb.ime.core.settings.PrefsManager.INSTANCE
-                .getPrefs(this.mContext).getBoolean("pref_space_prediction_lad", false);
+        return !this.mParams.mId.passwordInput() && dev.bbkb.ime.keyboard.auxbar.CompactToolbar.spacePrediction(
+                dev.bbkb.ime.core.settings.PrefsManager.INSTANCE.getPrefs(this.mContext));
     }
 
     private KeyboardRow parseRowAttributes(XmlPullParser xmlPullParser) throws XmlParseUtils.IllegalAttribute {
