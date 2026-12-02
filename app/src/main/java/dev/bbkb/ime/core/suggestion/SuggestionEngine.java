@@ -143,13 +143,26 @@ public final class SuggestionEngine {
         boolean shouldAutoCorrect;
         int finalSuggestionType;
         int trailingApostrophes = countTrailingApostrophes((CharSequence) composingTracker.text);
-        // Typed-word guard: ask before the list is built, so the bridge's clear-and-replay undoes
-        // any engine side effect of the lookup; only when auto-correct is on and length > 1.
+        // Check before building the list so the bridge's clear-and-replay undoes side effects.
         final String composingText = composingTracker.text;
         final boolean bilingual = bilingualSuggestionsEnabled(context);
-        final boolean typedWordIsValid = autoCorrectEnabled && composingTracker.isComposing
-                && composingText != null && composingText.length() > 1
-                && this.mDictionaryLoader.isWordValid(composingText, true);
+        final Locale dictionaryLocale = mDictionaryLoader.getLocale();
+        final boolean allowHyphen = !mBlockAutoCorrect && stripSettings != null
+                && stripSettings.allowRussianHyphenSuggestions && composingTracker.isComposing
+                && !composingTracker.isGestureInput && !composingTracker.hasInputMethodConverter
+                && dictionaryLocale != null && "ru".equals(dictionaryLocale.getLanguage());
+        final String singleHyphen = allowHyphen ? RussianHyphenSuggestions.forTypedWord(composingText) : null;
+        final RussianHyphenSuggestions.Match hyphenated = singleHyphen != null
+                ? new RussianHyphenSuggestions.Match(singleHyphen, null)
+                : allowHyphen && prevWordsInfo != null
+                    ? RussianHyphenSuggestions.forSpacedWords(prevWordsInfo.getContextBefore(), composingText)
+                    : null;
+        final boolean typedWordIsValid = autoCorrectEnabled
+                && composingTracker.isComposing && composingText.length() > 1
+                && mDictionaryLoader.isWordValid(composingText, true);
+        final boolean offerHyphenated = hyphenated != null
+                && !mIsPersonalWord.test(composingText)
+                && !mIsPersonalWord.test(composingText.toLowerCase(Locale.ROOT));
         SuggestionResult perfLogger = this.mDictionaryLoader.generateSuggestions(composingTracker, prevWordsInfo, proximityGrid, stripSettings, 0);
         dropLearnedOnlyWords(perfLogger.getSuggestions(), composingText, perfLogger.locale);
         if (!this.mBlockAutoCorrect) {
@@ -158,6 +171,10 @@ public final class SuggestionEngine {
                     !composingTracker.isGestureInput && !typedWordIsValid);
         }
         ArrayList<SuggestedWords.SuggestedWordInfo> suggestions = applyCaseTransform(composingTracker, perfLogger, trailingApostrophes);
+        if (offerHyphenated && (suggestions.isEmpty() || !suggestions.get(0).isKind(0))) {
+            suggestions.add(0, new SuggestedWords.SuggestedWordInfo(composingText, Integer.MAX_VALUE,
+                    0, Dictionary.DICTIONARY_USER_TYPED, -1, -1, null));
+        }
         java.util.List<String> crossScript = bilingual
                 ? PhrasePredictions.crossScriptCompletions(context, composingText, perfLogger.locale)
                 : java.util.Collections.emptyList();
@@ -167,7 +184,9 @@ public final class SuggestionEngine {
                 && "en".equals(perfLogger.locale.getLanguage())) {
             promoteSingleObviousSlip(suggestions, composingText, perfLogger.locale);
         }
-        boolean hasGoodCorrection = crossScript.isEmpty()
+        // A missing hyphen is a manual correction, even if XT9 already ranked it first.
+        // Explicit substitutions still run below.
+        boolean hasGoodCorrection = hyphenated == null && crossScript.isEmpty()
                 && shouldAutoCorrect(context, composingTracker, suggestions, typedWordIsValid, perfLogger.locale);
 
         boolean cond_acEnabled = autoCorrectEnabled;
@@ -233,6 +252,9 @@ public final class SuggestionEngine {
                 suggestions.add(slot++, transformCase(alternative, perfLogger.locale,
                         composingTracker.isAllCaps, composingTracker.shouldCapitalizeFirstLetter, 0));
             }
+        }
+        if (hyphenated != null) {
+            RussianHyphenSuggestions.merge(suggestions, hyphenated, offerHyphenated, willAutoCorrect);
         }
         EmojibaseStripSuggestion.apply(context, suggestions, composingText, emojiContext(composingTracker, prevWordsInfo), perfLogger.locale);
 

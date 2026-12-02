@@ -2,14 +2,12 @@ package dev.bbkb.ime.keyboard.inputboard.clipboard
 
 import android.content.Context
 import android.view.KeyEvent
-import android.view.View
 import android.view.inputmethod.InputConnection
-import android.widget.HorizontalScrollView
-import android.widget.RelativeLayout
+import android.widget.Button
+import android.widget.LinearLayout
 import androidx.test.core.app.ApplicationProvider
 import dev.bbkb.ime.R
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,21 +23,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class TextEditingBarTest {
     @Test
-    fun theScrollBarAndClipboardContentShareTheSameLayout() {
+    fun theOptionalBarStillContainsTheEditingActionsInOrder() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val outer = RelativeLayout(context)
-        val container = RelativeLayout(context).also(outer::addView)
-        val list = View(context).apply { id = R.id.clipboardView }.also(container::addView)
-        val empty = View(context).apply { id = R.id.empty_clipboard }.also(container::addView)
-
-        TextEditingBar.attach(outer, context)
-        TextEditingBar.attach(outer, context)
-
-        val bar = container.getChildAt(2) as HorizontalScrollView
-        assertEquals(3, container.childCount)
-        assertSame(container, bar.parent)
-        assertEquals(bar.id, (list.layoutParams as RelativeLayout.LayoutParams).getRule(RelativeLayout.BELOW))
-        assertEquals(bar.id, (empty.layoutParams as RelativeLayout.LayoutParams).getRule(RelativeLayout.BELOW))
+        val bar = TextEditingBar.create(context, context)
+        val actions = bar.getChildAt(0) as LinearLayout
+        val expected = listOf(
+            R.string.text_edit_select_all, R.string.text_edit_cut, R.string.text_edit_copy,
+            R.string.text_edit_paste, R.string.text_edit_left, R.string.text_edit_right,
+            R.string.text_edit_word_back,
+        )
+        assertEquals(expected.map(context::getString), (0 until actions.childCount).map {
+            (actions.getChildAt(it) as Button).text.toString()
+        })
     }
 
     @Test

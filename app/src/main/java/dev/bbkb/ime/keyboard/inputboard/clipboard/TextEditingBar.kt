@@ -9,21 +9,15 @@ import android.view.inputmethod.InputConnection
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.RelativeLayout
 import dev.bbkb.ime.R
 import dev.bbkb.ime.core.subtypeswitcher.InputTypeUtils
 import dev.bbkb.ime.keyboard.KeyboardColorManager
 
 /** Editing actions on the clipboard board. Uses the focused editor, themed from the keyboard palette. */
 object TextEditingBar {
-    const val BAR_ID = 0x441001
-
     @JvmStatic
-    fun attach(parent: RelativeLayout, editorContext: Context) {
-        val list = parent.findViewById<android.view.View>(R.id.clipboardView) ?: return
-        val container = list.parent as? RelativeLayout ?: return
-        if (container.findViewById<HorizontalScrollView>(BAR_ID) != null) return
-        val bar = LinearLayout(parent.context).apply {
+    fun create(context: Context, editorContext: Context): HorizontalScrollView {
+        val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(KeyboardColorManager.backgroundColor)
@@ -38,8 +32,8 @@ object TextEditingBar {
             R.string.text_edit_word_back to "word",
         )
         for ((label, action) in actions) {
-            bar.addView(Button(parent.context).apply {
-                text = parent.context.getString(label)
+            bar.addView(Button(context).apply {
+                text = context.getString(label)
                 setTextColor(KeyboardColorManager.textColor)
                 setBackgroundColor(KeyboardColorManager.keyColor)
                 setOnClickListener {
@@ -51,19 +45,10 @@ object TextEditingBar {
                 }
             })
         }
-        val params = RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT,
-        )
-        params.addRule(RelativeLayout.ALIGN_PARENT_TOP)
-        container.addView(HorizontalScrollView(parent.context).apply {
-            id = BAR_ID
+        return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(bar)
-        }, params)
-        (list.layoutParams as? RelativeLayout.LayoutParams)?.addRule(RelativeLayout.BELOW, BAR_ID)
-        val empty = container.findViewById<android.view.View>(R.id.empty_clipboard)
-        (empty?.layoutParams as? RelativeLayout.LayoutParams)?.addRule(RelativeLayout.BELOW, BAR_ID)
+        }
     }
 
     @JvmStatic

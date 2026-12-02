@@ -2,10 +2,12 @@ package dev.bbkb.ime.core.suggestion
 
 import dev.bbkb.ime.core.engine.DictionaryLoader
 import dev.bbkb.ime.core.engine.NuanceSDKDictionaryBridge
+import dev.bbkb.ime.core.settings.util.SuggestionStripSettings
 import dev.bbkb.ime.core.textinput.composing.ComposingSnapshot
 import dev.bbkb.ime.core.textinput.composing.ComposingTextTracker
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -74,32 +76,101 @@ class SuggestionEngineTypedWordGuardTest {
     }
 
     /** The engine's list as (word, kind) pairs, index 0 being the typed word. */
-    private fun engineReturns(vararg candidates: Pair<String, Int>) {
-        val result = SuggestionResult(Locale.US, 18, false)
-        val list = ArrayList<SuggestedWords.SuggestedWordInfo>()
-        for ((i, c) in candidates.withIndex()) {
-            list.add(SuggestedWords.SuggestedWordInfo(c.first, 100 - i, c.second, null, -1, -1, null))
+    private fun engineReturns(vararg candidates: Pair<String, Int>, locale: Locale = Locale.US) {
+        `when`(loader.getLocale()).thenReturn(locale)
+        `when`(loader.generateSuggestions(any(ComposingSnapshot::class.java), any(), any(), any(), anyInt())).thenAnswer {
+            val result = SuggestionResult(locale, 18, false)
+            result.addSuggestions(ArrayList(candidates.mapIndexed { i, (word, kind) ->
+                SuggestedWords.SuggestedWordInfo(word, 100 - i, kind, null, -1, -1, null)
+            }))
+            result
         }
-        result.addSuggestions(list)
-        `when`(loader.generateSuggestions(any(ComposingSnapshot::class.java), any(), any(), any(), anyInt())).thenReturn(result)
     }
 
     private fun dictionaryKnows(word: String) {
         `when`(loader.isWordValid(word, true)).thenReturn(true)
     }
 
-    private fun run(typed: String, autoCorrectEnabled: Boolean = true): SuggestedWords {
+    private fun run(
+        typed: String,
+        autoCorrectEnabled: Boolean = true,
+        hyphenSuggestions: Boolean = false,
+        gesture: Boolean = false,
+    ): SuggestedWords {
         var out: SuggestedWords? = null
+        val tracker = tracker(typed)
+        `when`(tracker.isGestureInput()).thenReturn(gesture)
         engine.getSuggestedWords(
             org.robolectric.RuntimeEnvironment.getApplication(),
-            tracker(typed),
+            tracker,
             PrevWordsInfo.EMPTY_PREV_WORDS_INFO,
             null,
-            null,
+            SuggestionStripSettings(false, null, false, hyphenSuggestions),
             autoCorrectEnabled,
             0,
         ) { out = it }
         return out!!
+    }
+
+    @Test
+    fun exactHyphenMovesIntoTheVisibleListWithoutEnablingAutocorrect() {
+        engineReturns("чтото" to KIND_TYPED, "что-то" to KIND_CORRECTION, "Что-то" to KIND_CORRECTION,
+            locale = Locale.forLanguageTag("ru"))
+        for (autoCorrectEnabled in listOf(false, true)) {
+            val words = run("чтото", autoCorrectEnabled, hyphenSuggestions = true)
+            assertFalse(words.mWillAutoCorrect)
+            assertEquals("чтото", words.getWord(0))
+            assertEquals("что-то", words.getWord(1))
+            assertTrue(words.getWordInfo(1).isManualHyphenCorrection)
+            assertEquals(1, (0 until words.size()).count { words.getWord(it).equals("что-то", true) })
+        }
+    }
+
+    @Test
+    fun hyphenCandidateCanFillAnEmptyResultAndLeavesOtherModesAlone() {
+        engineReturns(locale = Locale.forLanguageTag("ru"))
+        val words = run("Изза", false, hyphenSuggestions = true)
+        assertEquals("Изза", words.getWord(0))
+        assertEquals("Из-за", words.getWord(1))
+        assertFalse(words.mWillAutoCorrect)
+        for (excluded in listOf(run("Изза", false), run("Изза", false, true, gesture = true))) {
+            assertFalse((0 until excluded.size()).any { excluded.getWord(it).equals("из-за", true) })
+        }
+        engineReturns(locale = Locale.US)
+        val nonRussian = run("Изза", false, hyphenSuggestions = true)
+        assertFalse((0 until nonRussian.size()).any { nonRussian.getWord(it).equals("из-за", true) })
+    }
+
+    @Test
+    fun personalWordsStayAsTypedEvenWhenTheDictionarySuggestsAHyphen() {
+        engineReturns("Изза" to KIND_TYPED, "из-за" to KIND_CORRECTION, locale = Locale.forLanguageTag("ru"))
+        engine.setPersonalWordLookupForTest { it == "изза" }
+        val personal = run("Изза", false, hyphenSuggestions = true)
+        assertFalse((0 until personal.size()).any { personal.getWord(it).equals("из-за", true) })
+
+    }
+
+    @Test
+    fun aTypedWordAcceptedByXt9CanStillGetAReviewedHyphenSuggestion() {
+        engineReturns("чтото" to KIND_TYPED, locale = Locale.forLanguageTag("ru"))
+        dictionaryKnows("чтото")
+        val words = run("чтото", hyphenSuggestions = true)
+        assertEquals("что-то", words.getWord(1))
+        assertFalse(words.mWillAutoCorrect)
+    }
+
+    @Test
+    fun aUserSubstitutionKeepsItsReservedSlot() {
+        engineReturns("чтото" to KIND_TYPED, locale = Locale.forLanguageTag("ru"))
+        `when`(bridge.shouldAutoCorrect(any(), any(), any())).thenAnswer {
+            val candidates = it.getArgument<ArrayList<SuggestedWords.SuggestedWordInfo>>(1)
+            candidates.add(1, SuggestedWords.SuggestedWordInfo("макрос", 100, 7, null, -1, -1, null))
+            true
+        }
+        val words = run("чтото", false, hyphenSuggestions = true)
+        assertTrue(words.mWillAutoCorrect)
+        assertEquals("макрос", words.getWord(1))
+        assertEquals("что-то", words.getWord(2))
     }
 
     @Test

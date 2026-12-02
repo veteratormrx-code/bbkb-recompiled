@@ -102,7 +102,11 @@ public class SuggestedWords {
     
     public static class SuggestedWordInfo {
 
+        static final int FLAG_MANUAL_HYPHEN = 1 << 8;
+
         public final String word;
+        /** Exact two-token editor text to replace on a manual pick, when present. */
+        public final String replacementSource;
 
         public final CompletionInfo completionInfo;
 
@@ -121,8 +125,14 @@ public class SuggestedWords {
         private String debugInfo;
 
         public SuggestedWordInfo(String word, int score, int kindAndFlags, Dictionary dictionary, int indexInDictionary, int indexInSuggestions, WordInfo wordInfo) {
+            this(word, score, kindAndFlags, dictionary, indexInDictionary, indexInSuggestions, wordInfo, null);
+        }
+
+        SuggestedWordInfo(String word, int score, int kindAndFlags, Dictionary dictionary,
+                int indexInDictionary, int indexInSuggestions, WordInfo wordInfo, String replacementSource) {
             this.debugInfo = "";
             this.word = word;
+            this.replacementSource = replacementSource;
             this.completionInfo = null;
             this.score = score;
             this.kindAndFlags = kindAndFlags;
@@ -135,6 +145,7 @@ public class SuggestedWords {
         public SuggestedWordInfo(CompletionInfo completionInfo) {
             this.debugInfo = "";
             this.word = completionInfo.getText().toString();
+            this.replacementSource = null;
             this.completionInfo = completionInfo;
             this.score = Integer.MAX_VALUE;
             this.kindAndFlags = 6;
@@ -150,6 +161,10 @@ public class SuggestedWords {
 
         public boolean isKind(int kind) {
             return getKind() == kind;
+        }
+
+        public boolean isManualHyphenCorrection() {
+            return (kindAndFlags & FLAG_MANUAL_HYPHEN) != 0;
         }
 
         public boolean isObsolete() {

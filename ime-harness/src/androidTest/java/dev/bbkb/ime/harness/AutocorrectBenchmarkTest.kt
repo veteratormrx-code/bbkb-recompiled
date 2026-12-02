@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -382,6 +383,266 @@ class AutocorrectBenchmarkTest {
                         assertTrue("disabled pick accepted a suggestion", !actual.equals(words[column], true))
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun russianHyphenSuggestions() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val args = InstrumentationRegistry.getArguments()
+        val placement = args.getString("hyphenPlacement")
+        assumeTrue("requires a configured suggestion placement", placement in listOf("strip", "classic", "both", "none"))
+        val baseline = args.getString("hyphenBaseline") == "true"
+        val field = args.getString("hyphenField") ?: "prose"
+        val excluded = placement == "none" || field != "prose"
+        val existingStrip = args.getString("hyphenExistingStrip")?.split(',')
+        instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content).findViewWithTag<EditText>(field)
+                // The corpus field normally opts out of learning. Let this scenario exercise an
+                // ordinary editor; run it with dynamic learning off in the keyboard settings.
+                if (field == "prose") {
+                    editor.imeOptions = editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING.inv()
+                }
+                editor.requestFocus()
+                editor.requestRectangleOnScreen(Rect(0, 0, editor.width, editor.height), true)
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(1200)
+            focusEditorByTap()
+            val keys = imeNodes()
+            fun key(label: String): Rect = Rect().also { bounds ->
+                keys.first { it.contentDescription?.toString()?.equals(label, true) == true }
+                    .getBoundsInScreen(bounds)
+            }
+            fun type(word: String, expectedText: String = word) {
+                for ((index, letter) in word.withIndex()) {
+                    val bounds = key(letter.toString())
+                    tap(bounds.centerX(), bounds.centerY())
+                    if (index < word.lastIndex) SystemClock.sleep(150)
+                }
+                assertEquals(expectedText.lowercase(), editorText().lowercase())
+            }
+            fun nodesFor(suffix: String): List<AccessibilityNodeInfo> =
+                mutableListOf<AccessibilityNodeInfo>().also { nodes ->
+                    collect(findById(imeRoot(), suffix), nodes)
+                }.filter { it.isVisibleToUser && !it.text.isNullOrBlank() }
+            fun pickClassic(expected: String, frame: Rect) {
+                val pick = nodesFor(":id/flick_suggestion_view").single { it.text.toString().equals(expected, true) }
+                val bounds = Rect().also(pick::getBoundsInScreen)
+                val x = bounds.centerX()
+                if (args.getString("hyphenAboveSpace") == "true") {
+                    tap(x, bounds.centerY())
+                } else if (args.getString("hyphenLettersOnly") == "true") {
+                    // Start on the anchor key. Keep the stroke within that key so a drag
+                    // across letters is not sent as text.
+                    val anchorTop = bounds.centerY() + bounds.height() / 20
+                    val anchor = keys.filter { it.contentDescription?.length == 1 }
+                        .map { Rect().also(it::getBoundsInScreen) }
+                        .filter { x in it.left until it.right }
+                        .minBy { kotlin.math.abs(it.top - anchorTop) }
+                    swipePath(listOf(x to anchor.bottom - anchor.height() / 8,
+                        x to anchor.top + anchor.height() / 12), 5, 9)
+                } else {
+                    val end = bounds.bottom + bounds.height() / 4
+                    val start = minOf(frame.bottom - 10, end + frame.height() / 5)
+                    swipePath(listOf(x to start, x to end), 5, 12)
+                }
+            }
+            if (args.getString("hyphenPhrases") == "true") {
+                val frame = Rect().also(requireNotNull(findById(imeRoot(), ":id/keyboard_frame"))::getBoundsInScreen)
+                val bottomLetter = key("м")
+                val space = keys.filter { !it.contentDescription.isNullOrBlank() }
+                    .map { Rect().also(it::getBoundsInScreen) }
+                    .filter { it.top >= bottomLetter.bottom && it.contains(frame.centerX(), it.centerY()) }
+                    .maxBy { it.width() }
+                fun typePhrase(left: String, right: String, tail: String = "") {
+                    scenario.onActivity {
+                        editor.setText(tail)
+                        editor.setSelection(0)
+                    }
+                    SystemClock.sleep(350)
+                    type(left, left + tail)
+                    tap(space.centerX(), space.centerY())
+                    SystemClock.sleep(230)
+                    type(right, "$left $right$tail")
+                    SystemClock.sleep(550)
+                }
+                val cases = listOf(
+                    Triple("что", "нибудь", "что-нибудь"), Triple("кое", "что", "кое-что"),
+                    Triple("где", "либо", "где-либо"), Triple("из", "за", "из-за"),
+                    Triple("все", "таки", "всё-таки"),
+                )
+                for ((left, right, expected) in if (placement == "classic") cases.take(1) else cases) {
+                    typePhrase(left, right, " после.")
+                    if (placement == "classic") {
+                        pickClassic(expected, frame)
+                    } else {
+                        val node = nodesFor(":id/suggestion_recycler").single { it.text.toString().equals(expected, true) }
+                        val bounds = Rect().also(node::getBoundsInScreen)
+                        tap(bounds.centerX(), bounds.centerY())
+                    }
+                    SystemClock.sleep(320)
+                    assertEquals("$expected после.", editorText().lowercase())
+                }
+                typePhrase("что", "нибудь")
+                tap(space.centerX(), space.centerY())
+                SystemClock.sleep(320)
+                assertEquals("что нибудь ", editorText().lowercase())
+                typePhrase("что", "то", " был он.")
+                assertTrue(suggestions().none { it.equals("что-то", true) })
+                typePhrase("по", "другому", " адресу.")
+                assertTrue(suggestions().none { it.equals("по-другому", true) })
+                return
+            }
+            val allPairs = linkedMapOf(
+                "чтото" to "что-то", "изза" to "из-за", "изпод" to "из-под", "ктонибудь" to "кто-нибудь",
+                "чтолибо" to "что-либо", "коечто" to "кое-что", "поллитра" to "пол-литра",
+                "всетаки" to "всё-таки", "попрежнему" to "по-прежнему",
+                "пальто" to "", "полчаса" to "", "февраля" to "", "ррвеи" to "привет", "рривеи" to "привет",
+            )
+            val pairs = when {
+                excluded -> mapOf("изза" to "из-за")
+                args.getString("hyphenQuick") == "true" -> allPairs.filterKeys { it == "чтото" || it == "изза" }
+                else -> allPairs
+            }
+            val samples = JSONArray()
+            val latencies = mutableListOf<Long>()
+            val mismatches = mutableListOf<String>()
+            for ((typed, expected) in pairs) {
+                clearEditor()
+                SystemClock.sleep(250)
+                type(typed)
+                val (first, latency) = awaitSuggestions(750)
+                if (first.isNotEmpty()) latencies.add(latency)
+                SystemClock.sleep(350)
+                val strip = nodeTexts(findById(imeRoot(), ":id/suggestion_recycler"))
+                    .sortedBy { it.third }.map { it.first }
+                val flick = nodesFor(":id/flick_suggestion_view").map { it.text.toString() }
+                samples.put(JSONObject().put("typed", typed).put("expected", expected)
+                    .put("strip", JSONArray(strip)).put("flick", JSONArray(flick)).put("firstMs", latency))
+                if (baseline) continue
+                when {
+                    excluded -> {
+                        if ((placement == "none" || field == "password")
+                            && (strip + flick).any { it.equals(expected, true) }
+                        ) {
+                            mismatches.add("$field/$placement should hide $expected: $strip $flick")
+                        }
+                        // Search and incognito may already show the same spelling from XT9.
+                        // Supply the public build's visible list to verify it was preserved.
+                        if (existingStrip != null && strip != existingStrip) {
+                            mismatches.add("$field/$placement should keep $existingStrip: $strip")
+                        }
+                    }
+                    expected.isEmpty() -> {
+                        if ((strip + flick).any { '-' in it && it.replace("-", "").equals(typed, true) }) {
+                            mismatches.add("$typed has an unexpected hyphen suggestion: $strip $flick")
+                        }
+                    }
+                    else -> {
+                        if ((placement == "strip" || placement == "both")
+                            && strip.count { it.equals(expected, true) } != 1
+                        ) {
+                            mismatches.add("$typed should show $expected once in the strip: $strip")
+                        }
+                        if ((placement == "classic" || placement == "both")
+                            && flick.count { it.equals(expected, true) } != 1
+                        ) {
+                            mismatches.add("$typed should show $expected once above the keys: $flick")
+                        }
+                    }
+                }
+            }
+            val report = JSONObject().put("samples", samples)
+            if (latencies.isNotEmpty()) {
+                report.put("p50", percentile(latencies, 0.50)).put("p95", percentile(latencies, 0.95))
+            }
+            File(requireNotNull(instrumentation.targetContext.getExternalFilesDir(null)),
+                "hyphen-${args.getString("hyphenTag") ?: placement}.json").writeText(report.toString(2))
+            assertTrue(mismatches.joinToString("\n"), mismatches.isEmpty())
+            if (excluded || baseline && args.getString("hyphenBaselinePick") != "true") return
+
+            fun composeForPick(word: String = "чтото") {
+                clearEditor()
+                SystemClock.sleep(250)
+                type(word)
+                SystemClock.sleep(600)
+            }
+            fun tapStripWord() {
+                val pick = nodesFor(":id/suggestion_recycler").single { it.text.toString().equals("что-то", true) }
+                val bounds = Rect().also(pick::getBoundsInScreen)
+                tap(bounds.centerX(), bounds.centerY())
+                SystemClock.sleep(400)
+            }
+            if (placement != "classic") {
+                composeForPick()
+                tapStripWord()
+                assertEquals("что-то", editorText().trim().lowercase())
+            }
+            val flickWord = args.getString("hyphenFlickWord") ?: "чтото"
+            val flickExpected = allPairs.getValue(flickWord)
+            composeForPick(flickWord)
+            val frame = Rect().also(requireNotNull(findById(imeRoot(), ":id/keyboard_frame"))::getBoundsInScreen)
+            if (placement == "classic") {
+                pickClassic(flickExpected, frame)
+            } else {
+                val drawn = nodeTexts(findById(imeRoot(), ":id/suggestion_recycler")).sortedBy { it.third }
+                val column = drawn.indexOfFirst { it.first.equals(flickExpected, true) }
+                assertTrue(column in 0..2)
+                val x = frame.left + frame.width() * (2 * column + 1) / 6
+                val start = frame.bottom - frame.height() / 4
+                swipePath(listOf(x to start, x to start - frame.height() / 2), 5, 12)
+            }
+            SystemClock.sleep(400)
+            assertEquals(flickExpected, editorText().trim().lowercase())
+            if (baseline) return
+
+            composeForPick()
+            // The accessibility label of Space can be the active language, its icon label,
+            // or the localized name of the key. It is the wide middle key below the letters.
+            val bottomLetter = key("м")
+            val space = keys.filter { !it.contentDescription.isNullOrBlank() }
+                .map { Rect().also(it::getBoundsInScreen) }
+                .filter { it.top >= bottomLetter.bottom && it.contains(frame.centerX(), it.centerY()) }
+                .maxBy { it.width() }
+            tap(space.centerX(), space.centerY())
+            SystemClock.sleep(400)
+            assertEquals("чтото ", editorText().lowercase())
+
+            composeForPick()
+            // A single extra letter can still produce «что-то» as a fresh fuzzy candidate.
+            type("мяч", "чтотомяч")
+            SystemClock.sleep(400)
+            assertTrue(suggestions().none { it.equals("что-то", true) })
+
+            if (args.getString("hyphenFlowRegression") == "true") {
+                composeForPick()
+                val following = "теперь"
+                swipePath(following.map { c -> key(c.toString()).let { it.centerX() to it.centerY() } }, 5, 14)
+                SystemClock.sleep(550)
+                // The ordinary swipe commit owns separators. Verify it preserved the typed
+                // prefix and recognized the full gesture word rather than taking the flick.
+                val actual = editorText().trim().lowercase()
+                assertTrue(actual, actual == "чтото $following" || actual == "чтото$following")
+            }
+
+            if (placement == "strip") {
+                scenario.onActivity {
+                    editor.setText("До  после.")
+                    editor.setSelection("До ".length)
+                }
+                SystemClock.sleep(450)
+                type("чтото", "До чтото после.")
+                SystemClock.sleep(600)
+                tapStripWord()
+                assertEquals("До что-то после.", editorText())
             }
         }
     }
@@ -875,6 +1136,188 @@ class AutocorrectBenchmarkTest {
             "bbkb-clipboard-$tag.json").absolutePath
         File(path).writeText(output.toString())
         scenarioRef.close()
+    }
+
+    @Test
+    fun clipboardSequence() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue("requires the fork", InstrumentationRegistry.getArguments().getString("clipboardSequence") == "true")
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        val messages = listOf(
+            "Здравствуйте! Подтвердите, пожалуйста, встречу завтра в 11:00.",
+            "Я на месте. Напишите, когда будете рядом.",
+            "Спасибо! Получил документы, отвечу сегодня вечером.",
+            "Добрый день! Доставку можно оставить у стойки администратора.",
+            "Договорились, тогда созвонимся после обеда.",
+            "Я освобожусь к семи. Подойдёт?",
+            "Отправляю адрес отдельным сообщением.",
+        )
+        val preview = messages[1]
+        fun awaitNode(description: String, nodes: () -> List<AccessibilityNodeInfo> = ::imeNodes,
+                      match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+            repeat(40) {
+                nodes().firstOrNull { it.isVisibleToUser && match(it) }?.let { return it }
+                SystemClock.sleep(125)
+            }
+            error("Missing clipboard UI: $description")
+        }
+        fun tapNode(node: AccessibilityNodeInfo) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            tap(rect.centerX(), rect.centerY())
+        }
+        fun tapLabel(name: String) {
+            val label = imeText(name)
+            tapNode(awaitNode(label) {
+                val key = name == "settings_uim_toggle_clipboard"
+                (it.isClickable || key) && (it.text?.toString() == label ||
+                    it.contentDescription?.toString() == label)
+            })
+        }
+        fun assertEditorTextEventually(expected: String) {
+            repeat(20) {
+                if (editorText() == expected) return
+                SystemClock.sleep(120)
+            }
+            assertEquals(expected, editorText())
+        }
+        fun capture(name: String) {
+            SystemClock.sleep(350)
+            val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+            val bitmap = checkNotNull(automation.takeScreenshot())
+            File(directory, "clipboard-$name.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+        }
+
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            lateinit var secondRecipient: EditText
+            scenario.onActivity { activity ->
+                val density = activity.resources.displayMetrics.density
+                fun dp(value: Int) = (value * density).toInt()
+                val surface = android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setBackgroundColor(0xFF15191F.toInt())
+                    setPadding(dp(18), dp(18), dp(18), dp(12))
+                    isFocusableInTouchMode = true
+                }
+                fun label(value: String, size: Float, color: Int) = android.widget.TextView(activity).apply {
+                    text = value
+                    textSize = size
+                    setTextColor(color)
+                    setPadding(0, dp(10), 0, dp(8))
+                    surface.addView(this)
+                }
+                fun recipient(name: String): EditText {
+                    label(name, 14f, 0xFFA8B5C5.toInt())
+                    return EditText(activity).apply {
+                        hint = "Сообщение"
+                        setTextColor(0xFFF0F4FA.toInt())
+                        setHintTextColor(0xFF9BAAC0.toInt())
+                        textSize = 16f
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                        setPadding(dp(12), dp(7), dp(12), dp(7))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(10).toFloat()
+                            setColor(0xFF242C37.toInt())
+                        }
+                        surface.addView(this, -1, dp(74))
+                    }
+                }
+                label("Черновики сообщений", 25f, 0xFFF0F4FA.toInt())
+                editor = recipient("Анна")
+                secondRecipient = recipient("Михаил")
+                activity.setContentView(surface)
+                activity.window.statusBarColor = 0xFF15191F.toInt()
+                surface.requestFocus()
+            }
+            focusEditorByTap()
+            awaitNode("IME clipboard key") {
+                it.contentDescription?.toString() == imeText("settings_uim_toggle_clipboard")
+            }
+            for (message in messages.asReversed()) {
+                scenario.onActivity { activity ->
+                    activity.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("", message))
+                }
+                SystemClock.sleep(320)
+            }
+            SystemClock.sleep(1800) // Allow the platform's copy confirmation to disappear.
+            tapLabel("settings_uim_toggle_clipboard")
+            fun row(value: String) = awaitNode(value) { it.isClickable && it.contentDescription?.toString() == value }
+            row(messages[0])
+            if (imeNodes().any { it.text?.toString() == imeText("clipboard_sequence_stop") }) {
+                tapLabel("clipboard_sequence_stop")
+            }
+            assertTrue("at least six visible clips", imeNodes().count {
+                it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() in messages
+            } >= 6)
+            capture("history")
+
+            tapLabel("clipboard_sequence")
+            tapLabel("clipboard_sequence_next")
+            assertEditorTextEventually(messages[0])
+            awaitNode(preview) { it.text?.toString() == preview }
+
+            editor = secondRecipient
+            focusEditorByTap()
+            scenario.onActivity { assertTrue("the second recipient has focus", editor.hasFocus()) }
+            SystemClock.sleep(700)
+            if (imeNodes().none { it.text?.toString() == imeText("clipboard_sequence_next") }) {
+                tapLabel("settings_uim_toggle_clipboard")
+            }
+            tapLabel("clipboard_sequence_next")
+            assertEditorTextEventually(messages[1])
+            awaitNode("promoted clip is visible above the previous one", nodes = {
+                imeNodes().filter {
+                    it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() in messages
+                }.take(1)
+            }) { it.contentDescription?.toString() == messages[1] }
+            val action = awaitNode("next paste action") { it.isClickable &&
+                it.text?.toString() == imeText("clipboard_sequence_next") }
+            val nextPanel = checkNotNull(action.parent)
+            assertTrue((0 until nextPanel.childCount).any {
+                nextPanel.getChild(it)?.text?.toString() == messages[2]
+            })
+            capture("sequence")
+            tapLabel("clipboard_sequence_stop")
+
+            fun allNodes(): List<AccessibilityNodeInfo> = mutableListOf<AccessibilityNodeInfo>().also { nodes ->
+                automation.windows.forEach { collect(it.root, nodes) }
+            }
+            fun filterButton(current: String) = awaitNode("filter") {
+                it.isClickable && it.contentDescription?.toString()?.endsWith(imeText(current)) == true
+            }
+            fun filter(current: String, next: String) {
+                tapNode(filterButton(current))
+                tapNode(awaitNode(imeText(next), ::allNodes) { it.text?.toString() == imeText(next) })
+            }
+            filter("clipboard_filter_all", "clipboard_filter_images")
+            awaitNode("empty image results") { it.text?.toString() == imeText("clipboard_search_empty") }
+            filter("clipboard_filter_images", "clipboard_filter_all")
+
+            val header = checkNotNull(filterButton("clipboard_filter_all").parent)
+            val headerNodes = (0 until header.childCount).mapNotNull(header::getChild)
+            val search = headerNodes.first { it.contentDescription?.toString() == imeText("clipboard_search") }
+            tapNode(search)
+            tapNode(awaitNode("search key q") { it.isClickable && it.text?.toString() == "q" })
+            awaitNode("empty search results") { it.text?.toString() == imeText("clipboard_search_empty") }
+            tapNode(search)
+            row(messages[0])
+            assertEditorTextEventually(messages[1])
+
+            tapNode(headerNodes.first { it.contentDescription?.toString() == imeText("clipboard_more_options") })
+            val editingLabel = imeText("clipboard_edit_actions")
+            tapNode(awaitNode(editingLabel, ::allNodes) { it.text?.toString() == editingLabel })
+            awaitNode("editor copy action") { it.isClickable && it.text?.toString() == imeText("text_edit_copy") }
+        }
     }
 
     private fun findButtonByText(view: View, label: String): Button? {

@@ -65,6 +65,7 @@ import dev.bbkb.ime.core.shared.ScriptUtils;
 import dev.bbkb.ime.personaldictionary.DictionaryManager;
 import dev.bbkb.ime.keyboard.Keyboard;
 import dev.bbkb.ime.keyboard.ProximityGrid;
+import dev.bbkb.ime.keyboard.auxbar.CompactToolbar;
 import dev.bbkb.ime.keyboard.KeyboardSwitcher;
 import dev.bbkb.ime.keyboard.internal.TextDecorator;
 import dev.bbkb.ime.keyboard.internal.TextDecoratorUiOperator;
@@ -435,6 +436,16 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         InputEventContext c0920g2 = new InputEventContext(settingsValues, InputEvent.createForSuggestion(suggestedWordInfo), SystemClock.uptimeMillis(), this.mCommitType, symbolPageProvider.getSymbolPageOrder());
         c0920g2.markKeyHandled();
         this.mRichInputConnection.beginBatchEdit();
+        String source = suggestedWordInfo.replacementSource;
+        if (source != null) {
+            if (!preparePhraseReplacement(c0666ac, suggestedWordInfo, source)) {
+                this.mRichInputConnection.endBatchEdit();
+                this.mIme.suggestionUpdater.requestDelayed(SuggestionUpdater.Reason.AFTER_CURSOR_MOVE);
+                return c0920g2;
+            }
+            // Alternatives for the last token do not describe the newly joined word.
+            this.mCurrentSuggestions = SuggestedWords.EMPTY;
+        }
         if (suggestedWordInfo.isKind(6)) {
             this.mCurrentSuggestions = SuggestedWords.EMPTY;
             this.mSuggestionStripListener.setNeutralSuggestionStrip();
@@ -444,6 +455,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             this.mRichInputConnection.endBatchEdit();
             return c0920g2;
         }
+
         if (EditorCapabilities.isDictionarySearchField(getCurrentEditorInfo()) || isEmailVariationField()) {
             // A picked word replaces the active token and leaves the rest of the field alone.
             strMo4204c = "";
@@ -473,6 +485,21 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             this.mIme.suggestionUpdater.requestDelayed(SuggestionUpdater.Reason.AFTER_MANUAL_PICK);
         }
         return c0920g;
+    }
+
+    private boolean preparePhraseReplacement(SuggestedWords words, SuggestedWords.SuggestedWordInfo picked,
+            String source) {
+        if (words.mRequestEditCount != mComposingTracker.getEditCount()
+                || !mComposingTracker.isComposing() || mComposingTracker.isCursorMoved()
+                || !source.substring(source.indexOf(' ') + 1).equals(mComposingTracker.getComposingText())) {
+            return false;
+        }
+        for (int i = 0; i < words.size(); i++) {
+            if (words.getWordInfo(i) == picked) {
+                return mRichInputConnection.expandComposingForReplacement(source);
+            }
+        }
+        return false;
     }
 
     /**
@@ -994,19 +1021,25 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
                 this.mIme, entry, getCurrentEditorInfo());
     }
 
-    public void pasteText(CharSequence charSequence) {
-        if (charSequence != null) {
-            this.mRichInputConnection.beginBatchEdit();
+    public boolean pasteText(CharSequence charSequence) {
+        if (charSequence == null) return false;
+        this.mRichInputConnection.beginBatchEdit();
+        final boolean committed;
+        try {
             if (this.mComposingTracker.isComposing() || this.mTouchHighlightTracker.isHighlightActive()) {
                 this.mRichInputConnection.finishComposingText();
                 this.mTouchHighlightTracker.clear();
                 this.mComposingTracker.clearAll();
             }
-            this.mRichInputConnection.commitText(charSequence, 1);
+            committed = this.mRichInputConnection.commitText(charSequence, 1);
             this.mComposingTracker.clearAll();
+        } finally {
             this.mRichInputConnection.endBatchEdit();
+        }
+        if (committed) {
             this.mIme.suggestionUpdater.requestDelayedLocaleAware(SuggestionUpdater.Reason.AFTER_KEYSTROKE);
         }
+        return committed;
     }
 
     /**
@@ -2062,7 +2095,10 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             + " composing='" + composing.text + "'"
             + " isPredMode=" + composing.isPredictionMode);
         }
-        this.mSuggestionEngine.getSuggestedWords(context, composing, snapshot.prevWordsInfo, proximityGrid, new SuggestionStripSettings(settingsValues.blockPotentiallyOffensiveWords, settingsValues.additionalFeaturesSettings, snapshot.fromWorkProfile), settingsValues.isAutoCorrectionEnabledPerUserSettings, inputStyle, suggestionCallback);
+        this.mSuggestionEngine.getSuggestedWords(context, composing, snapshot.prevWordsInfo, proximityGrid,
+                new SuggestionStripSettings(settingsValues.blockPotentiallyOffensiveWords,
+                        settingsValues.additionalFeaturesSettings, snapshot.fromWorkProfile, snapshot.allowHyphenSuggestions),
+                settingsValues.isAutoCorrectionEnabledPerUserSettings, inputStyle, suggestionCallback);
     }
 
     /**
@@ -2074,6 +2110,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         final PrevWordsInfo prevWordsInfo;
         final int shiftState;
         final boolean fromWorkProfile;
+        final boolean allowHyphenSuggestions;
         /** The current keyboard's grid, read on the main thread; null when no keyboard is up. */
         final ProximityGrid proximityGrid;
         /** The composing state the request is for; never null. */
@@ -2088,11 +2125,17 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         }
 
         RequestContext(PrevWordsInfo prevWordsInfo, int shiftState, boolean fromWorkProfile, ProximityGrid proximityGrid, ComposingSnapshot composing) {
+            this(prevWordsInfo, shiftState, fromWorkProfile, proximityGrid, composing, false);
+        }
+
+        RequestContext(PrevWordsInfo prevWordsInfo, int shiftState, boolean fromWorkProfile,
+                ProximityGrid proximityGrid, ComposingSnapshot composing, boolean allowHyphenSuggestions) {
             this.prevWordsInfo = prevWordsInfo;
             this.shiftState = shiftState;
             this.fromWorkProfile = fromWorkProfile;
             this.proximityGrid = proximityGrid;
             this.composing = composing != null ? composing : ComposingSnapshot.EMPTY;
+            this.allowHyphenSuggestions = allowHyphenSuggestions;
         }
     }
 
@@ -2125,12 +2168,20 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         // A request with nothing composed carries the shift state its predictions' case reads; set
         // here on the main thread so the engine thread never touches the tracker.
         this.mComposingTracker.setShiftStateIfNotComposing(shiftState);
+        EditorCapabilities editor = settings.editorCapabilities;
+        boolean allowHyphenSuggestions = settings.isPredictionsEnabled && editor != null
+                && editor.shouldShowSuggestions && editor.normalVariation && !editor.isPassword
+                && !editor.dictionarySearch && !editor.uriQuery && !editor.savedEmailSuggestions
+                && !editor.hasAppSpecifiedCompletions && !editor.noPersonalizedLearning
+                && !mIme.isManualPrivateMode()
+                && !CompactToolbar.SUGGEST_NONE.equals(CompactToolbar.suggestionPlace(mIme));
         return new RequestContext(
                 getPrevWordsInfo(settings.spacingAndPunctuation, this.mComposingTracker.isComposing() ? 2 : 1),
                 shiftState,
                 binding != null && ProfileDetector.isInputFromWorkProfile(binding),
                 keyboard != null ? keyboard.getProximityGrid() : null,
-                ComposingSnapshot.of(this.mComposingTracker));
+                ComposingSnapshot.of(this.mComposingTracker),
+                allowHyphenSuggestions);
     }
 
     /** Every producer reaches the worker through {@code sendToWorkerThread}: the one place to snapshot on the main thread. */

@@ -541,9 +541,22 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
     }
 
     /** Put a row back on the system clipboard without re-capturing it; Password Keeper rows go back marked sensitive. */
-    public void copyToSystemClipboard(ClipEntry entry) {
+    public boolean copyToSystemClipboard(ClipEntry entry) {
         this.mInternalUpdate = true;
         this.mClipboardManager.setPrimaryClip(entry.toClipData(isPasswordKeeperEntry(entry)));
+        return promoteUsed(entry);
+    }
+
+    /** Bring a used recent entry to the front while keeping its identity for the active queue. */
+    boolean promoteUsed(ClipEntry entry) {
+        if (this.mNoPersonalizedLearning || isPasswordKeeperEntry(entry)) return false;
+        int index = indexOf(this.mRecent, entry.getId());
+        if (index <= 0) return false;
+        ClipEntry used = this.mRecent.remove(index);
+        this.mRecent.add(0, used.withCreatedAt(this.mClock.nowMs()));
+        persist();
+        notifyHistoryChanged();
+        return true;
     }
 
     /** Forget every row, pinned ones included, and delete the stored file. */

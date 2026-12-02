@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -19,6 +20,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 
 import dev.bbkb.ime.keyboard.internal.MoreKeysPanel;
 import dev.bbkb.ime.keyboard.internal.KeyDetector;
@@ -46,6 +48,7 @@ import dev.bbkb.ime.keyboard.internal.GestureInputAvailability;
 import dev.bbkb.ime.keyboard.internal.DrawingPreviewPlacerView;
 import dev.bbkb.ime.keyboard.slideboard.SlideboardManager;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import dev.bbkb.ime.BuildConfig;
@@ -782,8 +785,18 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
         }
     }
 
+    private static final int MAX_FLICK_BUFFER_MS = 220;
+    private static final int MAX_FLICK_MOVE_EVENTS = 32;
+    private final ArrayList<MotionEvent> pendingFlickMoves = new ArrayList<>();
+    private final Runnable expirePendingFlick = this::replayPendingFlick;
+    private boolean maySelectOnKey;
+    private float flickDownX;
+    private float flickDownY;
+    private float highestFlickRise;
+
     public boolean processMotionEvent(MotionEvent motionEvent) {
         MultiPointerGestureDetector c0924a;
+        int action = motionEvent.getActionMasked();
         int pointerId = motionEvent.getPointerId(motionEvent.getActionIndex());
         PointerTracker c1084tM7596a = PointerTracker.getPointerTracker(pointerId);
         // With swipe typing on, the fling detector runs only for something it can act on: the
@@ -793,23 +806,88 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
                 || sv.isVkbSwipeGesturesEnabled
                 || (sv.isVkbSuggestionSwipeEnabled && sv.isPredictionsEnabled);
         if (flingsWanted && !isShowingMoreKeysPanel() && !c1084tM7596a.isSlideboardDragging() && (c0924a = this.mGestureDetector) != null) {
-            int action = motionEvent.getActionMasked();
             int pointerIndex = motionEvent.getActionIndex();
             if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
                     && c1084tM7596a.isTurningWordSwipe(
                             (int) motionEvent.getX(pointerIndex), (int) motionEvent.getY(pointerIndex))) {
                 c0924a.cancel();
             } else if (c0924a.onTouchEvent(motionEvent)) {
+                clearPendingFlick(null);
                 dev.bbkb.ime.keyboard.internal.EngineTouch.cancel("MainKeyboardView.multiPointer", pointerId);
                 c1084tM7596a.cancelTracking();
                 return true;
             }
         }
+        if (action == MotionEvent.ACTION_DOWN) {
+            clearPendingFlick(null);
+            flickDownX = motionEvent.getX();
+            flickDownY = motionEvent.getY();
+            highestFlickRise = 0;
+            maySelectOnKey = mGestureInputAvailability.isVkbGestureInputEnabled() && mGestureDetector != null
+                    && !isShowingMoreKeysPanel() && mKeyboardActionListener.hasOnKeyFlickTarget(flickDownX, flickDownY);
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            clearPendingFlick(null);
+        } else if (maySelectOnKey) {
+            if (action == MotionEvent.ACTION_MOVE && motionEvent.getPointerCount() == 1
+                    && motionEvent.getEventTime() - motionEvent.getDownTime() <= MAX_FLICK_BUFFER_MS
+                    && pendingFlickMoves.size() < MAX_FLICK_MOVE_EVENTS
+                    && isRisingFlick(motionEvent)) {
+                // Let the fling detector see the stroke, but hold key drags until its direction
+                // is decided. Otherwise crossing a key can commit a letter before onFling.
+                boolean first = pendingFlickMoves.isEmpty();
+                pendingFlickMoves.add(MotionEvent.obtain(motionEvent));
+                if (first) {
+                    long deadline = motionEvent.getDownTime() + MAX_FLICK_BUFFER_MS;
+                    postDelayed(expirePendingFlick, Math.max(0, deadline - SystemClock.uptimeMillis()));
+                }
+                return true;
+            }
+            replayPendingFlick();
+        }
         c1084tM7596a.processMotionEvent(motionEvent, this.mKeyDetector);
         return true;
     }
 
+    private boolean isRisingFlick(MotionEvent event) {
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        for (int i = 0; i <= event.getHistorySize(); i++) {
+            boolean current = i == event.getHistorySize();
+            float rise = flickDownY - (current ? event.getY() : event.getHistoricalY(i));
+            float sideways = Math.abs((current ? event.getX() : event.getHistoricalX(i)) - flickDownX);
+            if (rise < highestFlickRise - slop || sideways > slop + Math.max(0, rise) / 8f) return false;
+            highestFlickRise = Math.max(highestFlickRise, rise);
+        }
+        return true;
+    }
+
+    private void replayPendingFlick() {
+        PointerTracker original = pendingFlickMoves.isEmpty() ? null
+                : PointerTracker.getPointerTracker(pendingFlickMoves.get(0).getPointerId(0));
+        clearPendingFlick(original);
+    }
+
+    private void clearPendingFlick(PointerTracker replayTo) {
+        maySelectOnKey = false;
+        if (pendingFlickMoves.isEmpty()) return;
+        removeCallbacks(expirePendingFlick);
+        if (replayTo == null) {
+            for (MotionEvent event : pendingFlickMoves) event.recycle();
+            pendingFlickMoves.clear();
+            return;
+        }
+        ArrayList<MotionEvent> moves = new ArrayList<>(pendingFlickMoves);
+        pendingFlickMoves.clear();
+        for (MotionEvent event : moves) {
+            try {
+                replayTo.processMotionEvent(event, mKeyDetector);
+            } finally {
+                event.recycle();
+            }
+        }
+    }
+
     public void cancelAllOngoingEvents() {
+        clearPendingFlick(null);
         this.mKeyTimerHandler.cancelAllTimers();
         this.mBatchUpdateTimerHandler.cancelAllUpdateBatchInputTimers();
         this.mKeyPreviewDismissHandler.cancelDismiss();

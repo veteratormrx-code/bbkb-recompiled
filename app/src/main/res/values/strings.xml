@@ -529,6 +529,17 @@
     <string name="clipboard_empty_user_hint">Copy content to add it to the clipboard</string>
     <string name="clipboard_history_summary">Keep what you copy so you can paste it again</string>
     <string name="clipboard_history_title">Clipboard history</string>
+    <string name="clipboard_board_title">Clipboard</string>
+    <string name="clipboard_filter_short">Filter</string>
+    <string name="clipboard_filter_active">Filter: %1$s</string>
+    <string name="clipboard_edit_actions">Editing actions</string>
+    <string name="clipboard_sequence">In order</string>
+    <string name="clipboard_sequence_stop">End queue</string>
+    <string name="clipboard_sequence_next">Paste next</string>
+    <string name="clipboard_sequence_restart">Start again</string>
+    <string name="clipboard_sequence_done">Queue complete</string>
+    <string name="clipboard_sequence_empty">No recent text entries in this view</string>
+    <string name="clipboard_paste_failed">Could not paste into this field</string>
     <string name="clipboard_search">Search clipboard</string>
     <string name="clipboard_search_empty">No matching clips</string>
     <string name="clipboard_filter_all">All</string>

@@ -40,6 +40,7 @@ public final class SuggestionSpanBuilder {
         ArrayList<String> alternatives = new ArrayList<>();
         for (int i = 0; i < suggestedWords.size() && alternatives.size() < 5; i++) {
             SuggestedWords.SuggestedWordInfo wordInfo = suggestedWords.getWordInfo(i);
+            if (wordInfo.replacementSource != null) continue;
             if ((!wordInfo.isKind(8) || isBatchInput) && !wordInfo.isObsolete() && (!wordInfo.isFromContacts() || ContactsQueryUtils.isContactsPermissionGranted(context))) {
                 String suggestion = suggestedWords.getWord(i);
                 if (!TextUtils.equals(committedWord, suggestion)) {

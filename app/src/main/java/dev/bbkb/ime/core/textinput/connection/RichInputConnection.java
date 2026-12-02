@@ -3,6 +3,7 @@ package dev.bbkb.ime.core.textinput.connection;
 import static dev.bbkb.ime.core.shared.StringHelper.*;
 
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.text.style.BackgroundColorSpan;
@@ -13,6 +14,7 @@ import dev.bbkb.ime.BuildConfig;
 import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.CorrectionInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.SurroundingText;
 
 import dev.bbkb.ime.core.engine.PrimaryEngineFacts;
 import dev.bbkb.ime.core.suggestion.PrevWordsInfo;
@@ -250,8 +252,8 @@ public class RichInputConnection {
     /**
      * @param newCursorPosition cursor position after commit (typically 1 = after text)
      */
-    public void commitText(CharSequence charSequence, int newCursorPosition) {
-        commitTextWithHighlight(charSequence, newCursorPosition, 0, charSequence.length());
+    public boolean commitText(CharSequence charSequence, int newCursorPosition) {
+        return commitTextWithHighlight(charSequence, newCursorPosition, 0, charSequence.length());
     }
 
     /**
@@ -261,7 +263,7 @@ public class RichInputConnection {
      * @param highlightColor highlight background color, or 0 for no highlight
      * @param highlightEnd end index of the highlight span within {@code charSequence}
      */
-    public void commitTextWithHighlight(CharSequence charSequence, int newCursorPosition, int highlightColor, int highlightEnd) {
+    public boolean commitTextWithHighlight(CharSequence charSequence, int newCursorPosition, int highlightColor, int highlightEnd) {
         final int[] replaced = selectionToReplace();
         this.mTextBeforeCursor.append(charSequence);
         trimTextBeforeCursor();
@@ -279,15 +281,15 @@ public class RichInputConnection {
         InputConnection inputConnection = this.mInputConnection;
         if (inputConnection != null) {
             if (highlightColor == 0) {
-                inputConnection.commitText(charSequence, newCursorPosition);
-                return;
+                return inputConnection.commitText(charSequence, newCursorPosition);
             }
             this.mTempSpannable.clear();
             this.mTempSpannable.append(charSequence);
             this.mTempSpannable.setSpan(new BackgroundColorSpan(highlightColor), 0, Math.min(highlightEnd, charSequence.length()), 289);
-            this.mInputConnection.commitText(this.mTempSpannable, newCursorPosition);
-            this.mHasBackgroundSpan = true;
+            this.mHasBackgroundSpan = inputConnection.commitText(this.mTempSpannable, newCursorPosition);
+            return this.mHasBackgroundSpan;
         }
+        return false;
     }
 
     /** Finishes a lingering highlight span; call only with no composing text. */
@@ -565,6 +567,54 @@ public class RichInputConnection {
         if (inputConnection != null) {
             inputConnection.setComposingRegion(start, end);
         }
+    }
+
+    /**
+     * Includes a previous token in a manual replacement. Validate against fresh editor text
+     * before widening the composing region. Update the local cache only if the editor accepts it.
+     */
+    public boolean expandComposingForReplacement(String expected) {
+        int cursor = mCursorStart;
+        if (cursor < expected.length() || cursor != mCursorEnd || mComposingText.length() == 0) return false;
+        InputConnection connection = mImeService.getCurrentInputConnection();
+        if (connection == null) return false;
+        int lookBehind = expected.length() + NuanceSDK.MAX_CONTEXT_LENGTH;
+        CharSequence before;
+        CharSequence after;
+        SurroundingText nearby = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? connection.getSurroundingText(lookBehind, NuanceSDK.MAX_CONTEXT_LENGTH, 0) : null;
+        if (nearby != null) {
+            int selection = nearby.getSelectionStart();
+            if (selection != nearby.getSelectionEnd()
+                    || (nearby.getOffset() >= 0 && nearby.getOffset() + selection != cursor)) return false;
+            CharSequence actual = nearby.getText();
+            before = actual.subSequence(0, selection);
+            after = actual.subSequence(selection, actual.length());
+        } else {
+            before = connection.getTextBeforeCursor(lookBehind, 0);
+            after = connection.getTextAfterCursor(NuanceSDK.MAX_CONTEXT_LENGTH, 0);
+            if (before == null || after == null || !TextUtils.isEmpty(connection.getSelectedText(0))) return false;
+        }
+        int start = before.length() - expected.length();
+        if (start < 0 || !TextUtils.equals(before.subSequence(start, before.length()), expected)
+                || (start > 0 && isReplacementWordPart(Character.codePointBefore(before, start)))
+                || (after.length() > 0 && isReplacementWordPart(Character.codePointAt(after, 0)))) return false;
+        if (!connection.setComposingRegion(cursor - expected.length(), cursor)) return false;
+        mInputConnection = connection;
+        mTextBeforeCursor.setLength(0);
+        mTextBeforeCursor.append(before, 0, start);
+        trimTextBeforeCursor();
+        mTextAfterCursor.setLength(0);
+        mTextAfterCursor.append(after);
+        mComposingText.setLength(0);
+        mComposingText.append(expected);
+        mComposingRegionLength = expected.length();
+        return true;
+    }
+
+    private static boolean isReplacementWordPart(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) || codePoint == '-' || codePoint == '\''
+                || codePoint == '_' || Character.getType(codePoint) == Character.NON_SPACING_MARK;
     }
 
     /**

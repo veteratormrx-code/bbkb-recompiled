@@ -21,6 +21,7 @@ public class ClipboardController extends AbstractBoardController<ClipboardContro
     private ClipboardView mClipboardView;
 
     private ClipboardHistoryManager mHistoryManager;
+    private final ClipboardPasteSequence mSequence = new ClipboardPasteSequence();
 
     
     public interface Listener {
@@ -50,7 +51,7 @@ public class ClipboardController extends AbstractBoardController<ClipboardContro
         ClipboardView clipboardView2 = this.mClipboardView;
         if (clipboardView2 != null) {
             clipboardView2.setListener(this);
-            this.mClipboardView.initialize(this.mHistoryManager, this.ime);
+            this.mClipboardView.initialize(this.mHistoryManager, this.mSequence, this.ime);
         }
     }
 
@@ -60,6 +61,10 @@ public class ClipboardController extends AbstractBoardController<ClipboardContro
 
     /** @param noPersonalizedLearning true if the focused field is incognito (stop capturing clips) */
     public void setNoPersonalizedLearning(boolean noPersonalizedLearning) {
+        if (noPersonalizedLearning) {
+            mSequence.stop();
+            if (hasView()) mClipboardView.refreshSequence();
+        }
         if (hasHistoryManager()) {
             this.mHistoryManager.setNoPersonalizedLearning(noPersonalizedLearning);
         }
@@ -124,19 +129,26 @@ public class ClipboardController extends AbstractBoardController<ClipboardContro
 
     /** The system clipboard is not touched, so pasting never replaces what the user last copied. */
     @Override
-    public void onPaste(CharSequence text) {
-        if (this.ime != null) {
-            this.ime.getInputLogic().pasteText(text);
-        }
+    public boolean onPaste(CharSequence text) {
+        return this.ime != null && this.ime.getInputLogic().pasteText(text);
     }
 
     @Override
-    public void onPasteEntry(ClipEntry entry) {
-        if (entry.isImage() && this.ime != null) {
-            this.ime.getInputLogic().pasteImage(entry);
-            return;
+    public boolean onPasteEntry(ClipEntry entry) {
+        if (entry.isImage()) {
+            return this.ime != null && this.ime.getInputLogic().pasteImage(entry);
         }
-        onPaste(entry.getText());
+        return onPaste(entry.getText());
+    }
+
+    @Override
+    public boolean canStartSequence() {
+        return this.ime != null && this.ime.getCurrentInputEditorInfo() != null
+                && !this.ime.isManualPrivateMode()
+                && !dev.bbkb.ime.core.subtypeswitcher.InputTypeUtils.isAnyPasswordInputType(
+                        this.ime.getCurrentInputEditorInfo().inputType)
+                && (this.ime.getCurrentInputEditorInfo().imeOptions
+                        & android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
     }
 
     @Override

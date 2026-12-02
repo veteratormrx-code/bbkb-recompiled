@@ -197,7 +197,7 @@ class ClipboardRowMenuTest {
     fun showFullTextExpandsTheRowUntilTheBoardReopens() {
         val long = (1..60).joinToString(" ") { "word$it" }
         val b = board(recent = listOf(clip(1, long)))
-        assertEquals(3, b.row(0).dataTextView.maxLines)
+        assertEquals(2, b.row(0).dataTextView.maxLines)
 
         b.adapter.onMenuAction(clip(1, long), ClipboardEntryMenu.ACTION_SHOW_FULL_TEXT)
         b.relayout()
@@ -206,7 +206,7 @@ class ClipboardRowMenuTest {
 
         b.adapter.onBoardShown(false)
         b.relayout()
-        assertEquals(3, b.row(0).dataTextView.maxLines)
+        assertEquals(2, b.row(0).dataTextView.maxLines)
     }
 
     @Test

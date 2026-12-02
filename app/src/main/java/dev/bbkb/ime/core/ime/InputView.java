@@ -149,10 +149,12 @@ public final class InputView extends RelativeLayout {
         // keyboard color so the app's field cannot show through, and do not put controls there.
         if (!navBarFillShown) return;
         int top = getHeight() - getPaddingBottom();
-        View keys = findViewById(R.id.keyboard_view);
+        View clipboard = findViewById(R.id.inputboard_clipboard_view);
+        View surface = clipboard != null && clipboard.isShown()
+                ? clipboard : findViewById(R.id.keyboard_view);
         View frame = findViewById(R.id.keyboard_frame);
-        if (keys != null && keys.isShown() && frame != null) {
-            top = Math.min(top, frame.getTop() + keys.getBottom());
+        if (surface != null && surface.isShown() && frame != null) {
+            top = Math.min(top, frame.getTop() + surface.getBottom());
         }
         if (top < getHeight()) {
             canvas.drawRect(0, top, getWidth(), getHeight(), navBarFill);

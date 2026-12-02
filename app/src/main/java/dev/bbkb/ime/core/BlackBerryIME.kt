@@ -2313,6 +2313,12 @@ class BlackBerryIME : InputMethodService(),
 
     private var stripSwipe: StripSwipe? = null
 
+    override fun hasOnKeyFlickTarget(x: Float, y: Float): Boolean {
+        val settings = settingsManager.getSettingsValues()
+        return settings.isVkbSuggestionSwipeEnabled && stripSwipe == null &&
+            flickSuggestionView?.hasFlickTarget(x, y, settings.inLetterMaxSwipeToWordDistance) == true
+    }
+
     /** Capture the displayed column before swipe typing can change the composing word and strip. */
     fun beginPredictionFlick(motionEvent: MotionEvent) {
         stripSwipe = null

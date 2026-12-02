@@ -452,6 +452,17 @@
     <string name="clipboard_empty_user_hint">Скопируйте содержимое, чтобы добавить его в буфер обмена</string>
     <string name="clipboard_history_summary">Сохранять скопированное, чтобы вставить его снова</string>
     <string name="clipboard_history_title">История буфера обмена</string>
+    <string name="clipboard_board_title">Буфер обмена</string>
+    <string name="clipboard_filter_short">Фильтр</string>
+    <string name="clipboard_filter_active">Фильтр: %1$s</string>
+    <string name="clipboard_edit_actions">Действия с текстом</string>
+    <string name="clipboard_sequence">По очереди</string>
+    <string name="clipboard_sequence_stop">Завершить</string>
+    <string name="clipboard_sequence_next">Вставить следующую</string>
+    <string name="clipboard_sequence_restart">Начать заново</string>
+    <string name="clipboard_sequence_done">Очередь завершена</string>
+    <string name="clipboard_sequence_empty">Здесь нет недавних текстовых записей</string>
+    <string name="clipboard_paste_failed">Не удалось вставить в это поле</string>
     <string name="clipboard_search">Поиск по буферу</string>
     <string name="clipboard_search_empty">Ничего не найдено</string>
     <string name="clipboard_filter_all">Все</string>

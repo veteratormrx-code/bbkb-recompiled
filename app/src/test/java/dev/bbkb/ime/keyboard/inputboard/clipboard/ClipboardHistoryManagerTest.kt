@@ -318,15 +318,28 @@ class ClipboardHistoryManagerTest {
     }
 
     @Test
-    fun copyingARowBackToTheSystemClipboardDoesNotReEnterTheHistory() {
+    fun copyingARowBackToTheSystemClipboardMovesItWithoutDuplicatingIt() {
         copy("older")
         copy("newer")
 
+        val id = entry("older").id
         history.copyToSystemClipboard(entry("older"))
 
-        assertEquals("it reached the system clipboard", "older", primaryText())
-        assertEquals("but did not move or duplicate the row", listOf("newer", "older"), texts())
-        assertEquals("and was not announced", 2, historyChanges)
+        assertEquals("older", primaryText())
+        assertEquals(listOf("older", "newer"), texts())
+        assertEquals(id, entry("older").id)
+        assertEquals(3, historyChanges)
+    }
+
+    @Test
+    fun pastingARowPromotesItWithoutRewritingTheSystemClipboard() {
+        copy("older")
+        copy("newer")
+
+        history.promoteUsed(entry("older"))
+
+        assertEquals(listOf("older", "newer"), texts())
+        assertEquals("newer", primaryText())
     }
 
     @Test

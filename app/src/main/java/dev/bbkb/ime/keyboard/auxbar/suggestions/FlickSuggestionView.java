@@ -668,27 +668,27 @@ public final class FlickSuggestionView extends RelativeLayout {
             if (i4 == 46) {
                 i4 = -1;
             }
-            if (i4 >= 0 && keyM6607c != null) {
-                this.mPredictionViews.get(this.mVisibleCount).setPrediction(i13, keyM6607c.getX() + (keyM6607c.getWidth() / 2), keyM6607c.getY(), z4, strMo4284a, string);
-                
-                boolean z8 = i13 == i;
-                if (!z8 && !collidesWithVisible(this.mPredictionViews.get(this.mVisibleCount))) {
-                    z8 = true;
-                }
-                
-                if (z8) {
-                    arrayList.add(Integer.valueOf(i4));
-                    this.mPredictionViews.get(this.mVisibleCount).setVisibility(View.VISIBLE);
-                    this.mVisibleCount++;
-                    
-                    if (i13 != i) {
-                        i12++;
-                    }
-                    
-                    if (i12 == 5 && (i < 0 || (i >= 0 && z3))) {
+            boolean placed = i4 >= 0 && keyM6607c != null
+                    && placeOnKey(keyM6607c, i13, z4, strMo4284a, string, i13 == i);
+            if (placed) {
+                arrayList.add(i4);
+            } else if (suggestedWords.getWordInfo(i13).isManualHyphenCorrection()) {
+                // The default anchor can overlap the typed word near Space. When the strip
+                // above Space is off, try another letter of this exact correction.
+                for (int letter : iArrM5278b2) {
+                    if (!Character.isLetter(letter)) continue;
+                    Key key = actionKeyForLetter(keyboard, letter);
+                    if (key == null || arrayList.contains(key.getCode())) continue;
+                    if (placeOnKey(key, i13, false, strMo4284a, string, false)) {
+                        arrayList.add(key.getCode());
+                        placed = true;
                         break;
                     }
                 }
+            }
+            if (placed) {
+                if (i13 != i) i12++;
+                if (i12 == 5 && (i < 0 || z3)) break;
             }
             
             z6 = z3;
@@ -705,6 +705,17 @@ public final class FlickSuggestionView extends RelativeLayout {
         if (this.mVisibleCount > 0) {
             setVisibility(View.VISIBLE);
         }
+    }
+
+    private boolean placeOnKey(Key key, int index, boolean isCompletion, String word,
+            String typed, boolean isTypedWord) {
+        PredictionView prediction = mPredictionViews.get(mVisibleCount);
+        prediction.setPrediction(index, key.getX() + key.getWidth() / 2, key.getY(),
+                isCompletion, word, typed);
+        if (!isTypedWord && collidesWithVisible(prediction)) return false;
+        prediction.setVisibility(View.VISIBLE);
+        mVisibleCount++;
+        return true;
     }
 
     /**
@@ -846,6 +857,12 @@ public final class FlickSuggestionView extends RelativeLayout {
 
     public void beginPredictionGesture() {
         mGestureStartWords = mSuggestedWords;
+    }
+
+    public boolean hasFlickTarget(float x, float y, float maxDistance) {
+        return isShown() && mShownValid && mSuggestedWords != null && mListener != null
+                && mListener.isPredictionResultCurrent(mSuggestedWords)
+                && findNearestPrediction(x, y, maxDistance) >= 0;
     }
 
     private boolean pickVisibleSlot(int slot, Runnable beforePick) {

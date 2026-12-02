@@ -61,9 +61,13 @@ class BoardQueryInput(
         if (keys.visibility == VISIBLE) {
             keys.visibility = GONE
         } else {
-            layoutKeys()
-            keys.visibility = VISIBLE
+            openKeys()
         }
+    }
+
+    fun openKeys() {
+        layoutKeys()
+        keys.visibility = VISIBLE
     }
 
     private fun layoutKeys() {

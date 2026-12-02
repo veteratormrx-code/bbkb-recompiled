@@ -8,6 +8,7 @@ import dev.bbkb.ime.core.textinput.composing.ComposingSnapshot
 import dev.bbkb.ime.harness.PipelineHarness
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -107,6 +108,27 @@ class RequestContextSnapshotTest {
         assertEquals("hello ", sent.context.prevWordsInfo.contextBefore)
         // Already carrying one: not wrapped twice.
         assertSame(sent, h.inputLogic.withRequestContext(sent))
+    }
+
+    @Test
+    fun expandsOnlyTheFreshTwoTokenRangeAndPreservesTheRestOfTheEditor() {
+        h.startSession("До что  после.", "До что ".length)
+        val connection = h.inputLogic.mRichInputConnection
+        connection.setComposingText("нибудь", 1)
+        assertTrue(connection.expandComposingForReplacement("что нибудь"))
+        connection.commitText("что-нибудь", 1)
+        assertEquals("До что-нибудь после.", h.editor.text)
+
+        h.startSession("До что  после.", "До что ".length)
+        connection.setComposingText("нибудь", 1)
+        h.editor.appSetText("До там нибудь после.", "До там нибудь".length, "До там нибудь".length)
+        assertFalse(connection.expandComposingForReplacement("что нибудь"))
+        assertEquals("До там нибудь после.", h.editor.text)
+
+        h.startSession("До что ещё.", "До что ".length)
+        connection.setComposingText("нибудь", 1)
+        assertFalse(connection.expandComposingForReplacement("что нибудь"))
+        assertEquals("До что нибудьещё.", h.editor.text)
     }
 
     private fun runRequest(callback: SuggestionEngine.SuggestionCallback) {

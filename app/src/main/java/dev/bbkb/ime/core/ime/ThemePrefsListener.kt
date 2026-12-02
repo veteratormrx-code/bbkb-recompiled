@@ -71,7 +71,8 @@ class ThemePrefsListener(private val ime: BlackBerryIME) : SharedPreferences.OnS
         }
 
         if ("pref_keyboard_height_mode" == key || dev.bbkb.ime.keyboard.NumberRow.PREF == key
-            || "pref_toolbar_mode" == key || "pref_suggestion_place" == key
+            || "pref_toolbar_mode" == key || dev.bbkb.ime.keyboard.auxbar.CompactToolbar.PREF_SUGGESTIONS == key
+            || dev.bbkb.ime.keyboard.auxbar.CompactToolbar.PREF_SPACE_PREDICTION == key
             || PrefsManager.Keys.SPACEBAR_LANGUAGE_DISPLAY == key || PrefsManager.Keys.BLACK_NAV_BAR == key
             || dev.bbkb.ime.keyboard.NumberRow.HEIGHT_PREF == key) {
             ime.numberPadController?.invalidateKeyboard()

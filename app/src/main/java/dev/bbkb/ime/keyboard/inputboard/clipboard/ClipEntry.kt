@@ -12,7 +12,7 @@ import android.os.PersistableBundle
  *
  * @property id unique within the history and the RecyclerView stable id, never reused while shown
  * @property label the source's label, kept verbatim: it carries the Password Keeper protocol (`bb.pk`)
- * @property createdAtMs when last copied (a re-copy refreshes it); retention is measured from here
+ * @property createdAtMs when added or moved to the front; retention is measured from here
  * @property pinnedAtMs when pinned, 0 while unpinned; orders the pinned section
  */
 data class ClipEntry(

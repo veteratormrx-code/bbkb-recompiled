@@ -55,7 +55,7 @@ public class ClipboardAdapter extends ListAdapter<ClipboardItem, RecyclerView.Vi
                 }
             };
 
-    private static final int COLLAPSED_MAX_LINES = 3;
+    private static final int COLLAPSED_MAX_LINES = 2;
 
     /**
      * Most of a clip a row draws: a TextView measures the whole first paragraph it is handed, so a

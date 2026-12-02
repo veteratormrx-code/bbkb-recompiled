@@ -32,4 +32,6 @@ public interface KeyboardActionListenerInterface {
     default void onFinishSlidingInput() {}
 
     default void onCancelInput() {}
+
+    default boolean hasOnKeyFlickTarget(float x, float y) { return false; }
 }
