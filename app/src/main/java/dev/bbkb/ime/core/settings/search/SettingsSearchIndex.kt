@@ -165,6 +165,7 @@ object SettingsSearchIndex {
         SearchableSetting(R.string.settings_vkb_type_by_swiping_title, "swipe glide type trace", SettingsRoute.OnScreenKeyboard.route, TYPING, "type_by_swiping_vkb"),
         SearchableSetting(R.string.settings_vkb_swipe_gestures_title, "swipe gesture", SettingsRoute.OnScreenKeyboard.route, TYPING, "swipe_gesture_vkb"),
         SearchableSetting(R.string.ckb_gesture_slot_swipe_left, "on-screen keyboard swipe gesture left delete word action", SettingsRoute.VkbGestures.route, TYPING, "vkb_gesture_swipe_left"),
+        SearchableSetting(R.string.settings_swipe_up_suggestion_title, "swipe up select suggestion top row", SettingsRoute.VkbGestures.route, TYPING, "pref_vkb_swipe_up_suggestion"),
         SearchableSetting(R.string.ckb_gesture_slot_swipe_right, "on-screen keyboard swipe gesture right action", SettingsRoute.VkbGestures.route, TYPING, "vkb_gesture_swipe_right"),
         SearchableSetting(R.string.ckb_gesture_slot_swipe_down, "on-screen keyboard swipe gesture down dismiss hide symbols action", SettingsRoute.VkbGestures.route, TYPING, "vkb_gesture_swipe_down"),
         SearchableSetting(R.string.vkb_control_key_title, "ctrl control key", SettingsRoute.OnScreenKeyboard.route, TYPING, "vkb_control_mode_enabled"),
@@ -213,6 +214,8 @@ object SettingsSearchIndex {
 
         // Personalization: theme & height (on the hub)
         SearchableSetting(R.string.settings_keyboard_theme_title, "theme classic modern material bb10 blackberry style", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_keyboard_theme_style"),
+        SearchableSetting(R.string.settings_spacebar_language_display, "spacebar language name label dim hide", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_spacebar_language_display"),
+        SearchableSetting(R.string.settings_keyboard_black_nav_bar, "black navigation bar bottom keyboard", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_keyboard_black_nav_bar"),
         SearchableSetting(R.string.one_hand_mode, "one hand compact left right width", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_one_hand"),
         SearchableSetting(R.string.settings_color_scheme_title, "color scheme dark light auto night", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_keyboard_theme_mode"),
         SearchableSetting(R.string.settings_use_system_colors_title, "dynamic color system colors dynamic material you wallpaper", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_keyboard_use_system_colors", DeviceRequirement.DYNAMIC_COLOR),

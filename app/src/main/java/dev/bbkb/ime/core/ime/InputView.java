@@ -131,7 +131,8 @@ public final class InputView extends RelativeLayout {
     }
 
     private void applyNavBarColors() {
-        int background = KeyboardColorManager.INSTANCE.getBackgroundColor();
+        int background = PrefsManager.INSTANCE.getPrefs(getContext()).getBoolean(PrefsManager.Keys.BLACK_NAV_BAR, false)
+                ? Color.BLACK : KeyboardColorManager.INSTANCE.getBackgroundColor();
         navBarFill.setColor(background);
         invalidate();
         // No window yet: setImeWindow() comes straight after the view is installed and applies this.

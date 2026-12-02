@@ -1324,4 +1324,11 @@
     <string name="settings_suggestion_place_strip">Верхняя строка</string>
     <string name="settings_suggestion_place_both">Клавиши и строка</string>
     <string name="settings_suggestion_place_none">Не показывать</string>
+    <string name="settings_swipe_up_suggestion_title">Выбор подсказки свайпом вверх</string>
+    <string name="settings_swipe_up_suggestion_summary">Смахните вверх слева, по центру или справа на клавиатуре, чтобы выбрать соответствующее слово в верхней строке.</string>
+    <string name="settings_spacebar_language_display">Название языка на пробеле</string>
+    <string name="settings_spacebar_language_normal">Показывать</string>
+    <string name="settings_spacebar_language_dim">Приглушить</string>
+    <string name="settings_spacebar_language_hidden">Скрывать</string>
+    <string name="settings_keyboard_black_nav_bar">Чёрная полоса под клавиатурой</string>
 </resources>

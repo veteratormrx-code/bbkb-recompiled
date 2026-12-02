@@ -124,8 +124,7 @@ public final class VkbGestureListener extends MultiPointerGestureDetector.Simple
                     if (!isOutsideSuppression(motionEvent, endEvent)) {
                         return false;
                     }
-                    this.ime.handlePredictionFlick(motionEvent);
-                    return true;
+                    return this.ime.handlePredictionFlick(motionEvent);
                 }
             }
         }
@@ -142,6 +141,9 @@ public final class VkbGestureListener extends MultiPointerGestureDetector.Simple
 
     @Override
     public boolean onDown(MotionEvent motionEvent) {
+        if (motionEvent.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            this.ime.beginPredictionFlick(motionEvent);
+        }
         if (this.ime.hasFlickSuggestionView()) {
             this.ime.getFlickSuggestionView().beginPredictionGesture();
         }

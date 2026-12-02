@@ -63,6 +63,9 @@ object PrefsManager {
 
         /** Material You wallpaper colors (Android 12+), under modern/material. */
         const val KEYBOARD_USE_SYSTEM_COLORS = "pref_keyboard_use_system_colors"
+        const val SPACEBAR_LANGUAGE_DISPLAY = "pref_spacebar_language_display"
+        const val BLACK_NAV_BAR = "pref_keyboard_black_nav_bar"
+        const val SWIPE_UP_SUGGESTION = "pref_vkb_swipe_up_suggestion"
 
         const val DEBUG_AUTOFILL = "debug_autofill"
         const val DEBUG_AUTOFILL_LOGGING = "debug_autofill_logging"

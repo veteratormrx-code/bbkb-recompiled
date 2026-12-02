@@ -16,6 +16,8 @@ import android.widget.ImageButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+
+import dev.bbkb.ime.core.settings.PrefsManager;
 import androidx.annotation.RequiresApi;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -312,16 +314,25 @@ public class UnifiedSuggestionView extends FrameLayout implements UnifiedSuggest
 
         initMoreSuggestions(context);
 
-        // Swipe up on a slot commits it.
+        // Intercept once a swipe starting on a visible word is confirmed.
         gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
-                if (currentMode != SuggestionMode.LATIN) {
+                if (stripSwipeHandled || !isWordRowVisible() || !PrefsManager.INSTANCE.getPrefs(getContext())
+                        .getBoolean(PrefsManager.Keys.SWIPE_UP_SUGGESTION, true)) {
                     return false;
                 }
                 float deltaY = e2.getY() - e1.getY();
-                if (distanceY > 0 && deltaY < -getHeight() / 2.0f) {
-                    return handleSwipeUp(e1.getX());
+                if (distanceY > 0 && deltaY < -getHeight() / 2.0f
+                        && -deltaY > Math.abs(e2.getX() - e1.getX())) {
+                    float x = e1.getX() - contentLayer.getLeft() - recyclerView.getLeft();
+                    int column = keyboardColumn(x, recyclerView.getWidth());
+                    SuggestedWords.SuggestedWordInfo word = wordInColumn(column);
+                    if (word != null && listener != null) {
+                        stripSwipeHandled = true;
+                        listener.onSuggestionClicked(word, InputSource.SOFTWARE);
+                        return true;
+                    }
                 }
                 return false;
             }
@@ -835,6 +846,7 @@ public class UnifiedSuggestionView extends FrameLayout implements UnifiedSuggest
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            stripSwipeHandled = false;
             moreSuggestionsTouchX = (int) ev.getX();
             moreSuggestionsTouchY = (int) ev.getY();
         }
@@ -861,13 +873,14 @@ public class UnifiedSuggestionView extends FrameLayout implements UnifiedSuggest
         }
 
         if (currentMode == SuggestionMode.LATIN && gestureDetector != null) {
-            gestureDetector.onTouchEvent(ev);
+            if (gestureDetector.onTouchEvent(ev)) return true;
         }
         return super.onInterceptTouchEvent(ev);
     }
     
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (stripSwipeHandled) return true;
         if (isMoreSuggestionsShowing()) {
             int actionIndex = ev.getActionIndex();
             int translatedX = moreSuggestionsView.translateX((int) ev.getX(actionIndex));
@@ -887,37 +900,23 @@ public class UnifiedSuggestionView extends FrameLayout implements UnifiedSuggest
         return super.onTouchEvent(ev);
     }
 
-    /** Commits the slot under the swipe's start {@code x}; true if one was committed. */
-    private boolean handleSwipeUp(float x) {
-        if (currentSuggestions == null || currentSuggestions.size() == 0) {
-            return false;
-        }
+    private boolean stripSwipeHandled;
 
-        int recyclerWidth = recyclerView.getWidth();
-        if (recyclerWidth <= 0) {
-            return false;
-        }
+    public boolean isWordRowVisible() {
+        return currentMode == SuggestionMode.LATIN && recyclerView.isShown()
+                && currentSuggestions != null && !currentSuggestions.isEmpty() && !isMoreSuggestionsShowing();
+    }
 
-        float recyclerX = x - hamburgerBtn.getWidth();
-        if (recyclerX < 0) {
-            return false; // on the hamburger
-        }
+    public static int keyboardColumn(float x, int width) {
+        return x >= 0 && x < width ? Math.min(2, (int) (x * 3 / width)) : -1;
+    }
 
-        int slotWidth = recyclerWidth / 3;
-        int slotIndex = (int) (recyclerX / slotWidth);
-        slotIndex = Math.max(0, Math.min(slotIndex, 2));
-
-        if (slotIndex >= currentSuggestions.size()) {
-            return false;
-        }
-
-        SuggestedWords.SuggestedWordInfo wordInfo = currentSuggestions.getWordInfo(slotIndex);
-        if (wordInfo != null && listener != null) {
-            listener.onSuggestionClicked(wordInfo, InputSource.SOFTWARE);
-            return true;
-        }
-        
-        return false;
+    /** A physical column of the visible strip, even when the adapter is laid out right-to-left. */
+    public SuggestedWords.SuggestedWordInfo wordInColumn(int column) {
+        if (!isWordRowVisible() || column < 0 || column >= LATIN_MAX_SUGGESTIONS) return null;
+        int position = recyclerView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                ? LATIN_MAX_SUGGESTIONS - 1 - column : column;
+        return position < adapter.getItemCount() ? currentSuggestions.getWordInfo(position) : null;
     }
 
     /** Horizontal layout whose scrolling is off in Latin mode. */

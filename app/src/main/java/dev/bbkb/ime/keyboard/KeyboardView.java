@@ -933,6 +933,10 @@ public class KeyboardView extends View {
         return key.getLabel();
     }
 
+    protected int adjustLabelColor(Key key, int color) {
+        return color;
+    }
+
     /**
      * @param suppressLabel do not paint the label or icon: something else is painted over the face
      *     (the autocorrect word on the spacebar). Not "this is a key preview".
@@ -992,9 +996,9 @@ public class KeyboardView extends View {
                 }
             }
             if (key.isActive()) {
-                paint.setColor(isSlideKey(key)
+                paint.setColor(adjustLabelColor(key, isSlideKey(key)
                         ? KeyboardColorManager.INSTANCE.getSlideTextColor()
-                        : key.getLabelColor(formatter));
+                        : key.getLabelColor(formatter)));
                 float shadowRadius = this.textShadowRadius;
                 if (shadowRadius > 0.0f) {
                     paint.setShadowLayer(shadowRadius, 0.0f, 0.0f, formatter.getTextShadowColor());

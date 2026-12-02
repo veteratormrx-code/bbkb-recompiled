@@ -41,6 +41,7 @@ class VkbGestureListenerSlotsTest {
         `when`(switcher.getMainKeyboardView()).thenReturn(keyboardView)
         `when`(keyboardView.translationX).thenReturn(0f)
         `when`(ime.isInputViewShown).thenReturn(true)
+        `when`(ime.handlePredictionFlick(anyArg())).thenReturn(true)
     }
 
     @Suppress("UNCHECKED_CAST")

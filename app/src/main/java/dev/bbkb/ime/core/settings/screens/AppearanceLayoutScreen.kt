@@ -70,6 +70,21 @@ fun AppearanceLayoutScreen(
             visible = { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
         ),
         Choice(
+            store = stringPref(PrefsManager.Keys.SPACEBAR_LANGUAGE_DISPLAY, "normal"),
+            title = R.string.settings_spacebar_language_display,
+            options = { context -> listOf(
+                ChoiceOption("normal", context.getString(R.string.settings_spacebar_language_normal)),
+                ChoiceOption("dim", context.getString(R.string.settings_spacebar_language_dim)),
+                ChoiceOption("hidden", context.getString(R.string.settings_spacebar_language_hidden)),
+            ) },
+            modifier = Modifier.settingsSearchAnchor("pref_spacebar_language_display"),
+        ),
+        Toggle(
+            store = boolPref(PrefsManager.Keys.BLACK_NAV_BAR, false),
+            title = R.string.settings_keyboard_black_nav_bar,
+            modifier = Modifier.settingsSearchAnchor("pref_keyboard_black_nav_bar"),
+        ),
+        Choice(
             store = stringPref(InputView.ONE_HAND_PREF, "off"),
             title = R.string.one_hand_mode,
             options = { env ->

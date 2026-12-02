@@ -2304,26 +2304,65 @@ class BlackBerryIME : InputMethodService(),
         return true
     }
 
-    /** Swipe up on the on-screen keyboard: picks the prediction shown above the key under the finger. */
-    fun handlePredictionFlick(motionEvent: MotionEvent) {
-        controlMode.clearControlState()
-        var picked = false
+    private data class StripSwipe(
+        val downTime: Long,
+        val session: Int,
+        val editCount: Int,
+        val word: SuggestedWords.SuggestedWordInfo?,
+    )
+
+    private var stripSwipe: StripSwipe? = null
+
+    /** Capture the displayed column before swipe typing can change the composing word and strip. */
+    fun beginPredictionFlick(motionEvent: MotionEvent) {
+        stripSwipe = null
+        wordCommittedBySwipeStart = null
+        if (!settingsManager.getSettingsValues().isVkbSuggestionSwipeEnabled) return
+        val keyboard = keyboardSwitcher.mainKeyboardView ?: return
+        val strip = auxBarManager?.auxBarView?.suggestionView ?: return
+        if (!strip.isWordRowVisible) return
+        val column = dev.bbkb.ime.keyboard.auxbar.UnifiedSuggestionView.keyboardColumn(motionEvent.x, keyboard.width)
+        val words = strip.getCurrentSuggestions()
+        val word = if (words != null && isPredictionResultCurrent(words)) strip.wordInColumn(column) else null
+        stripSwipe = StripSwipe(
+            motionEvent.downTime, inputLogic.sessionGeneration, inputLogic.mComposingTracker.editCount, word,
+        )
+    }
+
+    /** Swipe up on the keyboard to pick the corresponding strip column or on-key prediction. */
+    fun handlePredictionFlick(motionEvent: MotionEvent): Boolean {
+        if (!settingsManager.getSettingsValues().isVkbSuggestionSwipeEnabled) return false
+        val captured = stripSwipe
+        stripSwipe = null
+        val committed = wordCommittedBySwipeStart
         val flick = flickSuggestionView
-        if (flick != null && flick.isShown) {
+        val picked = if (captured != null && captured.downTime == motionEvent.downTime) {
+            val word = captured.word ?: return false
+            if (captured.session != inputLogic.sessionGeneration) return false
+            if (committed != null) {
+                if (!inputLogic.takeBackWordCommittedForSwipe(committed)) return false
+            } else if (captured.editCount != inputLogic.mComposingTracker.editCount) {
+                return false
+            }
+            onSuggestionPicked(word, InputSource.SOFTWARE)
+            true
+        } else if (flick != null && flick.isShown) {
             val actionIndex = motionEvent.actionIndex
             val x = motionEvent.getX(actionIndex)
             val y = motionEvent.getY(actionIndex)
-            Logger.debug(LOG_TAG, "Swipe for prediction selection: starting at x $x, y $y")
-            // The flick's own samples may have started a swipe, which committed the typed word;
-            // the pick takes it back so it replaces the word, as on the keypad (CkbGestureBridge).
-            val committed = wordCommittedBySwipeStart
-            wordCommittedBySwipeStart = null
-            picked = flick.handleFlick(x, y, settingsManager.getSettingsValues().inLetterMaxSwipeToWordDistance) {
+            flick.handleFlick(x, y, settingsManager.getSettingsValues().inLetterMaxSwipeToWordDistance) {
                 if (committed != null) inputLogic.takeBackWordCommittedForSwipe(committed)
             }
+        } else {
+            false
         }
-        if (picked) AudioAndHapticFeedbackManager.getInstance().performAudioFeedback(-17)
-        sendPrivateCommand("dev.bbkb.ime.SWIPE_PREDICT_VKB", null)
+        if (picked) {
+            wordCommittedBySwipeStart = null
+            controlMode.clearControlState()
+            AudioAndHapticFeedbackManager.getInstance().performAudioFeedback(-17)
+            sendPrivateCommand("dev.bbkb.ime.SWIPE_PREDICT_VKB", null)
+        }
+        return picked
     }
 
     fun onSwipeDelete(): Boolean {

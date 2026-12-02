@@ -327,6 +327,65 @@ class AutocorrectBenchmarkTest {
         }
     }
 
+    @Test
+    fun swipeUpPicksTheVisibleStripColumn() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val enabled = InstrumentationRegistry.getArguments().getString("swipeUp")
+        assumeTrue("requires a configured top suggestion strip", enabled in listOf("true", "false"))
+        val serviceInfo = instrumentation.uiAutomation.serviceInfo
+        serviceInfo.flags = serviceInfo.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        instrumentation.uiAutomation.serviceInfo = serviceInfo
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content)
+                    .findViewWithTag<EditText>("prose")
+                editor.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(1200)
+            focusEditorByTap()
+            val keys = imeNodes()
+            val prefix = if (keys.any { it.contentDescription?.toString()?.equals("п", true) == true }) "прив" else "sta"
+            for (column in 0..2) {
+                clearEditor()
+                SystemClock.sleep(300)
+                for (letter in prefix) {
+                    val key = keys.first { it.contentDescription?.toString()?.equals(letter.toString(), true) == true }
+                    val bounds = Rect().also(key::getBoundsInScreen)
+                    tap(bounds.centerX(), bounds.centerY())
+                    SystemClock.sleep(140)
+                }
+                assertEquals(prefix, editorText().lowercase())
+                val deadline = SystemClock.uptimeMillis() + 3500
+                var words: List<String>
+                do {
+                    SystemClock.sleep(150)
+                    words = nodeTexts(findById(imeRoot(), ":id/suggestion_recycler")).sortedBy { it.third }.map { it.first }
+                } while ((words.size != 3 || words.none { it.equals(prefix, true) }) &&
+                    SystemClock.uptimeMillis() < deadline)
+                assertEquals(words.toString(), 3, words.size)
+                SystemClock.sleep(260)
+                val frame = requireNotNull(findById(imeRoot(), ":id/keyboard_frame"))
+                val keysBounds = Rect().also(frame::getBoundsInScreen)
+                val x = keysBounds.left + keysBounds.width() * (2 * column + 1) / 6
+                val start = keysBounds.bottom - keysBounds.height() / 4
+                swipePath(listOf(x to start, x to start - keysBounds.height() / 2), 5, 12)
+                SystemClock.sleep(400)
+                val actual = editorText().trim().lowercase()
+                if (enabled == "true") {
+                    assertEquals("column $column offered $words", words[column].lowercase(), actual)
+                } else {
+                    assertTrue("disabled pick changed '$prefix' to '$actual'", actual.startsWith(prefix))
+                    if (!words[column].equals(prefix, true)) {
+                        assertTrue("disabled pick accepted a suggestion", !actual.equals(words[column], true))
+                    }
+                }
+            }
+        }
+    }
+
     private fun imeRoot(): AccessibilityNodeInfo =
         imeWindow?.root ?: error("the IME window is not visible")
 

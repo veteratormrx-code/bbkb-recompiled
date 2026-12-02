@@ -1311,4 +1311,11 @@
     <string name="settings_privacy_learning_summary">New words from your typing can be remembered</string>
     <string name="settings_privacy_incognito_title">Private fields</string>
     <string name="settings_privacy_incognito_summary">Password fields and incognito fields are not learned, and their clipboard clips are not saved. The app decides this. There is no switch.</string>
+    <string name="settings_swipe_up_suggestion_title">Swipe up to pick a suggestion</string>
+    <string name="settings_swipe_up_suggestion_summary">Swipe up on the left, middle or right of the keyboard to pick the matching suggestion in the top row.</string>
+    <string name="settings_spacebar_language_display">Language name on the spacebar</string>
+    <string name="settings_spacebar_language_normal">Show</string>
+    <string name="settings_spacebar_language_dim">Dim</string>
+    <string name="settings_spacebar_language_hidden">Hide</string>
+    <string name="settings_keyboard_black_nav_bar">Black bar below the keyboard</string>
 </resources>

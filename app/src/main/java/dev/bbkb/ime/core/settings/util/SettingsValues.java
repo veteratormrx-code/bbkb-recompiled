@@ -299,6 +299,7 @@ public final class SettingsValues {
 
     /** The on-screen keyboard's "Swipe gestures" main switch. */
     public final boolean isVkbSwipeGesturesEnabled;
+    public final boolean isVkbSuggestionSwipeEnabled;
 
     /** What swipe left, right and down do on the on-screen keyboard. */
     public final dev.bbkb.ime.core.gesture.arbiter.VkbGestureAssignments vkbGestureAssignments;
@@ -378,6 +379,8 @@ public final class SettingsValues {
         this.vkbGestureAssignments = dev.bbkb.ime.core.gesture.arbiter.VkbGestureAssignments.Companion.fromPrefs(
                 sharedPreferences, dev.bbkb.ime.core.gesture.arbiter.VkbGestureAssignments.Companion.deviceDefaults());
         this.isVkbSwipeGesturesEnabled = SettingsManager.isVkbSwipeGesturesEnabled(sharedPreferences, resources);
+        this.isVkbSuggestionSwipeEnabled = sharedPreferences.getBoolean(
+                dev.bbkb.ime.core.settings.PrefsManager.Keys.SWIPE_UP_SUGGESTION, true);
         this.autoCorrectionSwitchedOn = SettingsManager.isAutoCorrectionSwitchedOn(sharedPreferences);
         this.isAutoCorrectEnabled = this.autoCorrectionSwitchedOn
                 && SettingsManager.isResourceNonZero(this.autoCorrectionMode, resources);
@@ -615,6 +618,7 @@ public final class SettingsValues {
         this.isBigramPredictionEnabled = base.isBigramPredictionEnabled;
         this.isVkbGestureInputEnabled = base.isVkbGestureInputEnabled;
         this.isVkbSwipeGesturesEnabled = base.isVkbSwipeGesturesEnabled;
+        this.isVkbSuggestionSwipeEnabled = base.isVkbSuggestionSwipeEnabled;
         this.vkbGestureAssignments = base.vkbGestureAssignments;
         this.isSlidingKeyInputPreviewEnabled = base.isSlidingKeyInputPreviewEnabled;
         this.keyLongpressTimeoutMs = base.keyLongpressTimeoutMs;

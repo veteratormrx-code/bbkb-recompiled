@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -18,8 +21,8 @@ import dev.bbkb.ime.core.settings.PrefsManager
 import dev.bbkb.ime.core.settings.search.settingsSearchAnchor
 import dev.bbkb.ime.core.settings.ui.LocalSpacing
 import dev.bbkb.ime.core.settings.ui.PreferenceGroup
-import dev.bbkb.ime.core.settings.ui.PreferenceInfo
 import dev.bbkb.ime.core.settings.ui.SettingsScaffold
+import dev.bbkb.ime.core.settings.ui.SwitchPreference
 
 /**
  * What swipe left, right and down do on the on-screen keyboard (and the slideboard's number panel),
@@ -33,6 +36,8 @@ fun VkbGesturesScreen(onNavigateBack: () -> Unit) {
     // Device defaults (a profile may override a slot), so an unset slot shows what the keyboard does.
     val defaults = remember { VkbGestureAssignments.deviceDefaults() }
     val options = remember { VkbGestureAssignments.assignableActions }
+    val swipeUpKey = PrefsManager.Keys.SWIPE_UP_SUGGESTION
+    var swipeUp by remember(prefs) { mutableStateOf(prefs.getBoolean(swipeUpKey, true)) }
 
     SettingsScaffold(
         title = stringResource(R.string.settings_vkb_swipe_gestures_title),
@@ -44,8 +49,17 @@ fun VkbGesturesScreen(onNavigateBack: () -> Unit) {
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
         ) {
-            PreferenceInfo(stringResource(R.string.vkb_gestures_reserved_note))
             PreferenceGroup {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_swipe_up_suggestion_title),
+                    summary = stringResource(R.string.settings_swipe_up_suggestion_summary),
+                    checked = swipeUp,
+                    modifier = Modifier.settingsSearchAnchor("pref_vkb_swipe_up_suggestion"),
+                    onCheckedChange = {
+                        swipeUp = it
+                        prefs.edit().putBoolean(swipeUpKey, it).apply()
+                    },
+                )
                 GestureSlot(R.string.ckb_gesture_slot_swipe_left, VkbGestureAssignments.KEY_SWIPE_LEFT, defaults.swipeLeft, prefs,
                     Modifier.settingsSearchAnchor("vkb_gesture_swipe_left"),
                     iconRes = R.drawable.ic_settings_gesture_swipe_left, options = options)

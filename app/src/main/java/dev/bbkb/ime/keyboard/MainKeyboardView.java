@@ -345,6 +345,8 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
 
     @Override // dev.bbkb.ime.keyboard.KeyboardView
     public void setKeyboard(Keyboard keyboard) {
+        spacebarLanguageDisplay = dev.bbkb.ime.core.settings.PrefsManager.INSTANCE.getPrefs(getContext())
+                .getString(dev.bbkb.ime.core.settings.PrefsManager.Keys.SPACEBAR_LANGUAGE_DISPLAY, "normal");
         mDrawnAutoCorrectionText = "";
         this.mKeyTimerHandler.cancelAllLongPressTimers();
         super.setKeyboard(keyboard);
@@ -789,7 +791,7 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
         dev.bbkb.ime.core.settings.util.SettingsValues sv = this.mSettings.getSettingsValues();
         boolean flingsWanted = !this.mGestureInputAvailability.isVkbGestureInputEnabled()
                 || sv.isVkbSwipeGesturesEnabled
-                || (sv.isOnKeyPredictionsEnabled && sv.isPredictionsEnabled);
+                || (sv.isVkbSuggestionSwipeEnabled && sv.isPredictionsEnabled);
         if (flingsWanted && !isShowingMoreKeysPanel() && !c1084tM7596a.isSlideboardDragging() && (c0924a = this.mGestureDetector) != null) {
             int action = motionEvent.getActionMasked();
             int pointerIndex = motionEvent.getActionIndex();
@@ -866,12 +868,21 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
         }
     }
 
+    private String spacebarLanguageDisplay = "normal";
+
     @Override // dev.bbkb.ime.keyboard.KeyboardView
     protected String labelFor(Key key) {
         if (this.mCtrlLabelActive && key.getCode() == TO_SYMBOL_KEY_CODE) {
             return CTRL_LABEL;
         }
-        return super.labelFor(key);
+        return key.getCode() == 32 && "hidden".equals(spacebarLanguageDisplay) ? null : super.labelFor(key);
+    }
+
+    @Override
+    protected int adjustLabelColor(Key key, int color) {
+        return key.getCode() == 32 && "dim".equals(spacebarLanguageDisplay)
+                ? androidx.core.graphics.ColorUtils.setAlphaComponent(color, android.graphics.Color.alpha(color) * 55 / 100)
+                : color;
     }
 
     /** @param enabled true to enable the code -7 key */

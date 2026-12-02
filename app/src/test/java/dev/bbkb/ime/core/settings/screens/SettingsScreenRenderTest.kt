@@ -510,6 +510,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
                 "settings_category_symbols",
                 "settings_appearance_auto", "settings_appearance_layout_title", "settings_appearance_modern",
                 "settings_color_scheme_title", "settings_keyboard_theme_title",
+                "settings_keyboard_black_nav_bar", "settings_spacebar_language_display", "settings_spacebar_language_normal",
                 "settings_default_currency_summary", "settings_default_currency_title",
                 "settings_symbol_customization_summary", "settings_symbol_customization_title",
                 "settings_use_system_colors_summary", "settings_use_system_colors_title"
@@ -573,7 +574,8 @@ class SettingsScreenRenderTest(private val screenName: String) {
             title = "Swipe gestures",
             // The defaults: left deletes a word, right does nothing, down dismisses the keyboard.
             resources = setOf(
-                "settings_vkb_swipe_gestures_title", "vkb_gestures_reserved_note",
+                "settings_vkb_swipe_gestures_title", "settings_swipe_up_suggestion_title",
+                "settings_swipe_up_suggestion_summary",
                 "ckb_gesture_slot_swipe_left", "ckb_gesture_slot_swipe_right", "ckb_gesture_slot_swipe_down",
                 "ckb_action_delete_word", "ckb_action_none", "ckb_action_dismiss",
             ),
