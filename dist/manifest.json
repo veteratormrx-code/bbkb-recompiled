@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-12-02T23:08:44Z",
+  "generated": "2026-12-03T15:07:09Z",
   "app": {
     "release": {
-      "versionCode": 1456,
-      "versionName": "5.1.6",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.6/bbkb-5.1.6-release.apk",
-      "sha256": "1fc06f3ff3ca83bf809effb83b4bacc129724109fa8ebf3369532b87ce221a8b",
-      "size": 112724427,
+      "versionCode": 1457,
+      "versionName": "5.1.7",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.7/bbkb-5.1.7-release.apk",
+      "sha256": "7f78c2dcf621edb942d91f37fef423dbb5d3f428c6eb5a5c1e45b85bce9fc492",
+      "size": 112727111,
       "minSdk": 26,
-      "notes": "\u0423\u0432\u0435\u043b\u0438\u0447\u0435\u043d\u043d\u044b\u0439 \u0431\u0443\u0444\u0435\u0440 \u043e\u0431\u043c\u0435\u043d\u0430, \u0432\u0441\u0442\u0430\u0432\u043a\u0430 \u043f\u043e \u043e\u0447\u0435\u0440\u0435\u0434\u0438 \u0438 \u043f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0438 \u0434\u043b\u044f \u0441\u043b\u043e\u0432 \u0441 \u043f\u0440\u043e\u043f\u0443\u0449\u0435\u043d\u043d\u044b\u043c \u0434\u0435\u0444\u0438\u0441\u043e\u043c."
+      "notes": "Android symbol layout, long-press symbols, improved suggestions, clipboard recovery and input fixes."
     }
   },
   "packs": {
