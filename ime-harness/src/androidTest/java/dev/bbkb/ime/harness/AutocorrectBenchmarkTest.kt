@@ -1139,6 +1139,340 @@ class AutocorrectBenchmarkTest {
     }
 
     @Test
+    fun letterLongPressSymbols() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val mode = InstrumentationRegistry.getArguments().getString("letterSymbols")
+        assumeTrue("requires a configured BBKB symbols setting", mode == "on" || mode == "off")
+        val enabled = mode == "on"
+        val language = InstrumentationRegistry.getArguments().getString("letterSymbolsLanguage")
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        fun bounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
+        fun key(label: String) = imeNodes().first { it.isVisibleToUser &&
+            it.contentDescription?.toString()?.equals(label, true) == true }
+        fun tapKey(node: AccessibilityNodeInfo, held: Boolean = false) {
+            val rect = bounds(node)
+            tap(rect.centerX(), rect.centerY(), if (held) 1150L else DEFAULT_HOLD_MS)
+            SystemClock.sleep(350)
+        }
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content).findViewWithTag("plain")
+                editor.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(900)
+            focusEditorByTap()
+            fun isRussian() = imeNodes().any { it.contentDescription?.toString()?.equals("е", true) == true }
+            if (language != null && isRussian() != (language == "ru")) {
+                val first = bounds(key(if (isRussian()) "й" else "q"))
+                val bottom = bounds(key(if (isRussian()) "я" else "z"))
+                val space = imeNodes().filter { it.isVisibleToUser && !it.contentDescription.isNullOrBlank() }
+                    .map(::bounds).filter { it.centerY() > bottom.centerY() }.maxBy { it.width() }
+                selectLanguage(language, first.centerX() to first.centerY(), space.centerX() to space.centerY())
+                focusEditorByTap()
+                assertEquals(language == "ru", isRussian())
+            }
+            val russian = isRussian()
+            val keyLabels = imeNodes().filter { it.isVisibleToUser }
+                .mapNotNull { it.contentDescription?.toString() }.toSet()
+            val hasDigitRow = ('0'..'9').all { it.toString() in keyLabels }
+            InstrumentationRegistry.getArguments().getString("letterSymbolsDigitRow")?.let {
+                assertEquals(it == "on", hasDigitRow)
+            }
+            val letters = if (russian) listOf("е" to (if (hasDigitRow) '[' else '5'), "ф" to '@', "я" to '*')
+                          else listOf("e" to (if (hasDigitRow) '|' else '3'), "a" to '@', "z" to '*')
+            for ((letter, symbol) in letters) {
+                assertEquals("hint state for $letter", enabled, key(letter).hintText?.contains(symbol) == true)
+            }
+
+            if (enabled && russian) {
+                val image = checkNotNull(automation.takeScreenshot())
+                val directory = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+                File(directory, "bbkb-letter-symbols.png").outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                image.recycle()
+            }
+
+            val (letter, _) = letters.first()
+            tapKey(key(letter))
+            assertEquals(letter, editorText().lowercase())
+            if (!enabled) return
+            clearEditor()
+            for ((item, _) in letters) tapKey(key(item), held = true)
+            assertEquals(letters.map { it.second }.joinToString(""), editorText())
+
+            // Follow the same popup towards an existing alternate to check that it is still usable.
+            val accented = if (russian) "ё" else "é"
+            val origin = bounds(key(letter))
+            val downTime = SystemClock.uptimeMillis()
+            fun send(action: Int, x: Int, y: Int) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { assertTrue(automation.injectInputEvent(event, true)) } finally { event.recycle() }
+            }
+            send(MotionEvent.ACTION_DOWN, origin.centerX(), origin.centerY())
+            SystemClock.sleep(1150)
+            val popup = findById(imeRoot(), ":id/more_keys_keyboard_view")
+            val popupNodes = mutableListOf<AccessibilityNodeInfo>()
+            collect(popup, popupNodes)
+            val relatedSymbol = if (hasDigitRow) {
+                if (russian) "{" else "¦"
+            } else {
+                if (russian) "⁵" else "³"
+            }
+            assertTrue("Missing related symbol $relatedSymbol in the long-press popup",
+                popupNodes.any { it.contentDescription?.toString() == relatedSymbol })
+            val alternate = popupNodes.firstOrNull {
+                it.isVisibleToUser && it.contentDescription?.toString()?.equals(accented, true) == true
+            }
+            if (alternate == null) {
+                send(MotionEvent.ACTION_CANCEL, origin.centerX(), origin.centerY())
+                error("Missing alternate $accented in the long-press popup")
+            }
+            val target = bounds(alternate)
+            send(MotionEvent.ACTION_MOVE, target.centerX(), target.centerY())
+            send(MotionEvent.ACTION_UP, target.centerX(), target.centerY())
+            SystemClock.sleep(350)
+            assertTrue(editorText(), editorText().endsWith(accented, ignoreCase = true))
+
+            clearEditor()
+            tapKey(key("?123"))
+            val directSymbols = if (russian) listOf("@", "#", "₽", "_", "&", "!", "?")
+                                else listOf("@", "#", "$", "_", "&", "!", "?")
+            if (hasDigitRow) key("[")
+            for (symbol in directSymbols) tapKey(key(symbol))
+            assertEquals(directSymbols.joinToString(""), editorText())
+        }
+    }
+
+    @Test
+    fun lowercaseAfterAbbreviation() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue("requires BBKB and auto-caps",
+            InstrumentationRegistry.getArguments().getString("abbreviationShift") == "true")
+        val suggestions = InstrumentationRegistry.getArguments().getString("abbreviationSuggestions") == "true"
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        fun keys() = imeNodes().filter { it.isVisibleToUser && !it.contentDescription.isNullOrBlank() }
+        fun bounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
+        fun tapKey(node: AccessibilityNodeInfo) {
+            val rect = bounds(node)
+            tap(rect.centerX(), rect.centerY())
+            SystemClock.sleep(350)
+        }
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                val field = EditText(activity).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                        if (suggestions) android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+                        else android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    setText("см")
+                    setSelection(text.length)
+                    gravity = android.view.Gravity.TOP
+                }
+                val root = android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    addView(field, -1, 200)
+                }
+                activity.setContentView(root)
+                editor = field
+                field.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(900)
+            focusEditorByTap()
+            scenario.onActivity { editor.setSelection(editor.length()) }
+            SystemClock.sleep(350)
+            val layout = keys()
+            val lowerLetter = if (layout.any { it.contentDescription.toString().equals("н", true) }) "н" else "n"
+            val lowerLeft = if (lowerLetter == "н") "я" else "z"
+            val bottomLetter = bounds(layout.first { it.contentDescription.toString().equals(lowerLeft, true) })
+            val shift = layout.first {
+                val rect = bounds(it)
+                rect.centerY() == bottomLetter.centerY() && rect.left < bottomLetter.left
+            }
+            val space = layout.filter { bounds(it).centerY() > bottomLetter.centerY() }
+                .maxBy { bounds(it).width() }
+            val dot = layout.first { it.contentDescription.toString() == "." }
+            val word = if (lowerLetter == "н") "ниже" else "next"
+            fun letter(value: String = lowerLetter) =
+                keys().first { it.contentDescription.toString().equals(value, true) }
+
+            tapKey(dot)
+            tapKey(space)
+            assertEquals("см. ", editorText())
+            assertEquals("auto-caps after a period", lowerLetter.uppercase(), letter().contentDescription.toString())
+
+            tapKey(shift)
+            // Let any queued selection or auto-caps refresh run before typing the next word.
+            SystemClock.sleep(700)
+            assertEquals("manual Shift off", lowerLetter, letter().contentDescription.toString())
+            for (character in word) tapKey(letter(character.toString()))
+            assertEquals("см. " + word, editorText())
+
+            tapKey(dot)
+            tapKey(space)
+            assertEquals("auto-caps at the next sentence", lowerLetter.uppercase(), letter().contentDescription.toString())
+            tapKey(letter())
+            assertEquals("см. " + word + ". " + lowerLetter.uppercase(), editorText())
+        }
+    }
+
+    @Test
+    fun clipboardPopupAndRecovery() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val alternateIme = InstrumentationRegistry.getArguments().getString("clipboardAlternateIme")
+        assumeTrue("requires a second enabled keyboard on the emulator", !alternateIme.isNullOrEmpty())
+        val resolver = instrumentation.targetContext.contentResolver
+        val bbkb = Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        assertTrue(bbkb.startsWith("dev.bbkb.ime/"))
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        fun shell(command: String): String = android.os.ParcelFileDescriptor
+            .AutoCloseInputStream(automation.executeShellCommand(command)).bufferedReader().use { it.readText() }
+        fun await(label: String, condition: () -> Boolean) {
+            repeat(45) {
+                if (condition()) return
+                SystemClock.sleep(120)
+            }
+            error(label)
+        }
+        fun tapNode(node: AccessibilityNodeInfo) {
+            val rect = Rect().also(node::getBoundsInScreen)
+            tap(rect.centerX(), rect.centerY())
+        }
+        fun openClipboard() {
+            val label = imeText("settings_uim_toggle_clipboard")
+            fun key() = imeNodes().firstOrNull {
+                it.isVisibleToUser && it.contentDescription?.toString() == label
+            }
+            await("Clipboard key missing") { key() != null }
+            val title = imeText("clipboard_board_title")
+            fun boardIsOpen() = imeNodes().any { it.isVisibleToUser && it.text?.toString() == title }
+            repeat(4) {
+                if (boardIsOpen()) return
+                key()?.let(::tapNode)
+                repeat(7) {
+                    if (boardIsOpen()) return
+                    SystemClock.sleep(120)
+                }
+            }
+            error("Clipboard board did not open")
+        }
+        fun assertRow(value: String) {
+            await("Clipboard omitted: $value") {
+                imeNodes().any { it.isVisibleToUser && it.contentDescription?.toString() == value }
+            }
+        }
+
+        val token = java.util.UUID.randomUUID().toString().take(8)
+        val plain = "Toolbar $token"
+        val menu = "Popup $token"
+        val missed = "Before keyboard start $token"
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            lateinit var anchor: Button
+            scenario.onActivity { activity ->
+                val root = android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    isFocusableInTouchMode = true
+                }
+                anchor = Button(activity).apply { text = "Message" }
+                editor = EditText(activity)
+                root.addView(anchor)
+                root.addView(editor)
+                activity.setContentView(root)
+                root.requestFocus()
+            }
+            focusEditorByTap()
+
+            fun copyFromPopup(value: String) {
+                lateinit var action: Button
+                scenario.onActivity { activity ->
+                    action = Button(activity).apply { text = "Copy message" }
+                    val popup = android.widget.PopupWindow(action, 440, 150, true).apply {
+                        inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
+                        softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                    }
+                    action.setOnClickListener {
+                        val clip = android.content.ClipData.newHtmlText("label", value, "<b>$value</b>")
+                        activity.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                        popup.dismiss()
+                    }
+                    popup.showAsDropDown(anchor)
+                }
+                val point = IntArray(2)
+                await("Copy popup did not get focus") {
+                    var focused = false
+                    scenario.onActivity {
+                        focused = action.hasWindowFocus() && action.isShown && action.width > 0
+                        if (focused) {
+                            action.getLocationOnScreen(point)
+                            point[0] += action.width / 2
+                            point[1] += action.height / 2
+                        }
+                    }
+                    focused
+                }
+                tap(point[0], point[1])
+                await("Popup did not publish its text to the system clipboard") {
+                    var current: String? = null
+                    scenario.onActivity { activity ->
+                        current = activity.getSystemService(android.content.ClipboardManager::class.java)
+                            .primaryClip?.getItemAt(0)?.text?.toString()
+                    }
+                    current == value
+                }
+            }
+
+            try {
+                scenario.onActivity { activity ->
+                    activity.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("label", plain))
+                }
+                SystemClock.sleep(1800) // System copy confirmation must not steal the popup focus.
+                copyFromPopup(menu)
+                focusEditorByTap()
+                openClipboard()
+                assertRow(menu)
+                assertRow(plain)
+
+                shell("ime set $alternateIme")
+                await("The alternate keyboard was not selected") {
+                    Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD) == alternateIme
+                }
+                shell("am force-stop ${bbkb.substringBefore('/')}")
+                copyFromPopup(missed)
+                shell("ime set $bbkb")
+                SystemClock.sleep(2000)
+                focusEditorByTap()
+                scenario.onActivity { activity ->
+                    val current = activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+                    assertEquals("Android still holds the copied text after IME switch",
+                        missed, current?.getItemAt(0)?.text?.toString())
+                }
+                openClipboard()
+                assertRow(missed)
+            } finally {
+                shell("ime set $bbkb")
+            }
+        }
+    }
+
+    @Test
     fun clipboardSequence() {
         instrumentation = InstrumentationRegistry.getInstrumentation()
         assumeTrue("requires the fork", InstrumentationRegistry.getArguments().getString("clipboardSequence") == "true")

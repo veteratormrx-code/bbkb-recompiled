@@ -71,6 +71,7 @@ public class ClipboardView extends RelativeLayout implements ClipboardHistoryMan
     private String query = "";
     private Filter filter = Filter.ALL;
     private long revealClipId;
+    private boolean scrollToTopOnOpen;
 
     enum Filter {
         ALL(R.string.clipboard_filter_all), TEXT(R.string.clipboard_filter_text),
@@ -227,13 +228,15 @@ public class ClipboardView extends RelativeLayout implements ClipboardHistoryMan
         this.isOpening = opening;
     }
 
-    /** Open the board; pruning also loads the history the first time after unlock. */
+    /** Open the board and reconcile the system clipboard after loading the history. */
     public void show() {
         setVisibility(View.VISIBLE);
         if (this.adapter != null && this.clipboardHistoryManager != null) {
             this.adapter.onBoardShown(ClipboardPrefs.isLinkPreviewsEnabled(this.context));
-            this.clipboardHistoryManager.prune();
+            long recoveredClip = this.clipboardHistoryManager.refreshForBoard();
+            if (recoveredClip != 0) revealClipId = recoveredClip;
         }
+        scrollToTopOnOpen = true;
         updateFilteredRows();
     }
 
@@ -282,7 +285,7 @@ public class ClipboardView extends RelativeLayout implements ClipboardHistoryMan
         if (adapter == null || clipboardHistoryManager == null) return;
         List<ClipboardItem> items = ClipboardItem.build(
                 filtered(clipboardHistoryManager.getPinned()), filtered(clipboardHistoryManager.getRecent()));
-        adapter.submitList(items, this::revealPromotedClip);
+        adapter.submitList(items, this::revealHistoryPosition);
         refreshSequence();
         if (noMatchesView != null) {
             boolean noMatches = items.isEmpty() && !clipboardHistoryManager.getHistory().isEmpty();
@@ -291,17 +294,23 @@ public class ClipboardView extends RelativeLayout implements ClipboardHistoryMan
         updateEmptyState();
     }
 
-    private void revealPromotedClip() {
-        if (revealClipId == 0) return;
-        List<ClipboardItem> items = adapter.getCurrentList();
-        for (int position = 0; position < items.size(); position++) {
-            if (items.get(position).getStableId() == revealClipId) {
-                // A stable-ID move can leave the promoted entry just above the current viewport.
-                ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(position, 0);
-                break;
+    private void revealHistoryPosition() {
+        int position = scrollToTopOnOpen ? 0 : RecyclerView.NO_POSITION;
+        scrollToTopOnOpen = false;
+        if (revealClipId != 0) {
+            List<ClipboardItem> items = adapter.getCurrentList();
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i).getStableId() == revealClipId) {
+                    position = i;
+                    break;
+                }
             }
+            revealClipId = 0;
         }
-        revealClipId = 0;
+        if (position != RecyclerView.NO_POSITION) {
+            // Stable IDs can leave a newly inserted or promoted row above the viewport.
+            ((LinearLayoutManager) recyclerView.getLayoutManager()).scrollToPositionWithOffset(position, 0);
+        }
     }
 
     private List<ClipEntry> filtered(List<ClipEntry> entries) {

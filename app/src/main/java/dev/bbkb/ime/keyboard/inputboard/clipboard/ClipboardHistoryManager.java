@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -37,6 +38,10 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
 
     /** Unpinned rows kept at most. Pinned rows do not count against it and are never evicted. */
     static final int MAX_UNPINNED = 200;
+
+    // Device-local clipboard state. It travels with neither Android backups nor settings exports.
+    private static final String CAPTURE_PREFS = "clipboard_capture";
+    private static final String KEY_OBSERVED_AT = "observed_at";
 
     /** Image and text payload budget shared by pinned and unpinned rows (256 MiB). */
     static final long MAX_STORE_BYTES = 256L * 1024L * 1024L;
@@ -191,6 +196,7 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
         if (primaryClip == null) {
             return;
         }
+        rememberObserved(primaryClip.getDescription().getTimestamp());
         handleClip(primaryClip);
     }
 
@@ -200,14 +206,67 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
         if (internal || this.mNoPersonalizedLearning || isSensitiveClip(clipData)) {
             return;
         }
-        if (addToHistory(clipData)) {
+        capture(clipData, this.mClock.nowMs());
+    }
+
+    private void capture(ClipData clipData, long copiedAt) {
+        if (addToHistory(clipData, copiedAt)) {
             persist();
             notifyHistoryChanged();
         }
     }
 
+    /** Reconcile an external copy missed by the listener and return the recovered recent row's ID. */
+    long refreshForBoard() {
+        prune();
+        if (this.mNoPersonalizedLearning || !this.mUnlockState.isUserUnlocked()
+                || !ClipboardPrefs.isHistoryEnabled(this.mContext)) return 0;
+
+        ClipDescription description = this.mClipboardManager.getPrimaryClipDescription();
+        if (description == null) return 0;
+        long copiedAt = description.getTimestamp();
+        long now = this.mClock.nowMs();
+        if (copiedAt <= capturePrefs(this.mContext).getLong(KEY_OBSERVED_AT, 0)
+                || copiedAt > now || now - copiedAt > ClipboardPrefs.retentionMillis(this.mContext)) return 0;
+
+        ClipData current = this.mClipboardManager.getPrimaryClip();
+        if (current == null || current.getDescription().getTimestamp() != copiedAt) return 0;
+
+        rememberObserved(copiedAt);
+        if (isSensitiveClip(current) || hasLabel(current, this.mPasswordAddLabel)
+                || hasLabel(current, this.mPasswordClearLabel)) return 0;
+        String text = ClipboardItem.getTextFromClipData(current);
+        if (text == null || text.isEmpty()) return 0;
+        capture(current, copiedAt);
+        for (ClipEntry entry : this.mRecent) {
+            if (!entry.isImage() && text.equals(entry.getText())) return entry.getId();
+        }
+        return 0;
+    }
+
+    private void rememberObserved(long timestamp) {
+        if (timestamp <= 0 || !this.mUnlockState.isUserUnlocked()) return;
+        rememberObserved(this.mContext, timestamp, this.mClock.nowMs());
+    }
+
+    private static void rememberObserved(Context context, long timestamp, long now) {
+        SharedPreferences prefs = capturePrefs(context);
+        long previous = prefs.getLong(KEY_OBSERVED_AT, 0);
+        if (timestamp > previous || previous > now) {
+            prefs.edit().putLong(KEY_OBSERVED_AT, timestamp).apply();
+        }
+    }
+
+    private static SharedPreferences capturePrefs(Context context) {
+        return context.getSharedPreferences(CAPTURE_PREFS, Context.MODE_PRIVATE);
+    }
+
     /** @param noPersonalizedLearning true if the focused field asked for no personalized learning */
     public void setNoPersonalizedLearning(boolean noPersonalizedLearning) {
+        if (this.mNoPersonalizedLearning && !noPersonalizedLearning) {
+            // A private editor may have received copies while the callback was unavailable.
+            rememberObserved(this.mClock.nowMs());
+        }
         this.mNoPersonalizedLearning = noPersonalizedLearning;
     }
 
@@ -222,13 +281,13 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
     }
 
     /** @return whether the history changed (a refreshed duplicate counts as a change). */
-    private boolean addToHistory(ClipData clipData) {
+    private boolean addToHistory(ClipData clipData, long copiedAt) {
         long now = this.mClock.nowMs();
         boolean changed = refresh(now);
         if (!ClipboardPrefs.isHistoryEnabled(this.mContext)) {
             return changed;
         }
-        ClipEntry incoming = ClipEntry.fromClipData(0, clipData, now);
+        ClipEntry incoming = ClipEntry.fromClipData(0, clipData, copiedAt);
         if (incoming == null) {
             incoming = ClipboardImages.capture(this.mContext, clipData, now);
         }
@@ -242,7 +301,7 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
         }
         // A Password Keeper clip is never merged with an existing row: it is purged on its own.
         if (!incoming.isImage() && !incoming.hasLabel(this.mPasswordAddLabel)
-                && refreshDuplicate(incoming.getText(), now)) {
+                && refreshDuplicate(incoming.getText(), copiedAt)) {
             return true;
         }
         this.mRecent.add(0, incoming.withId(this.mNextId++));
@@ -561,6 +620,7 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
 
     /** Forget every row, pinned ones included, and delete the stored file. */
     public void clearHistory() {
+        rememberObserved(this.mClock.nowMs());
         boolean changed = !this.mPinned.isEmpty() || !this.mRecent.isEmpty();
         this.mPinned.clear();
         this.mRecent.clear();
@@ -586,9 +646,18 @@ public class ClipboardHistoryManager implements ClipboardManager.OnPrimaryClipCh
             manager.clearHistory();
         }
         if (live.isEmpty()) {
+            skipClipboardRecoveryBeforeNow(context);
             ClipboardImages.clear(context);
         }
         ClipboardHistoryStore.forContext(context).delete();
+    }
+
+    /** A history setting change must not import clips copied while history was off. */
+    public static void skipClipboardRecoveryBeforeNow(Context context) {
+        if (UserManagerCompat.isUserUnlocked(context)) {
+            long now = System.currentTimeMillis();
+            rememberObserved(context, now, now);
+        }
     }
 
     @Nullable

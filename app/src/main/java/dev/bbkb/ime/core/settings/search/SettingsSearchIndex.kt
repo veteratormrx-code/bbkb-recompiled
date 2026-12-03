@@ -6,6 +6,7 @@ import dev.bbkb.ime.BuildConfig
 import dev.bbkb.ime.core.device.profile.DeviceProfile
 import dev.bbkb.ime.core.device.touch.TouchSourceSelector
 import dev.bbkb.ime.R
+import dev.bbkb.ime.core.settings.PrefsManager
 import dev.bbkb.ime.core.settings.SettingsRoute
 import dev.bbkb.ime.core.settings.SpellCheckerComposeActivity
 import dev.bbkb.ime.core.settings.screens.BackupAnchors
@@ -221,6 +222,7 @@ object SettingsSearchIndex {
         SearchableSetting(R.string.settings_use_system_colors_title, "dynamic color system colors dynamic material you wallpaper", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_keyboard_use_system_colors", DeviceRequirement.DYNAMIC_COLOR),
         SearchableSetting(R.string.settings_keyboard_height_title, "keyboard size height tall", SettingsRoute.SizeLayout.route, APPEARANCE, "pref_keyboard_height_mode"),
         SearchableSetting(R.string.settings_number_row_title, "number row digits 123 top", SettingsRoute.SizeLayout.route, APPEARANCE, "pref_number_row"),
+        SearchableSetting(R.string.settings_long_press_symbols_title, "long press letters key hints symbols hold punctuation", SettingsRoute.SizeLayout.route, APPEARANCE, PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS),
         SearchableSetting(R.string.settings_number_row_height_title, "number row height compact tall", SettingsRoute.SizeLayout.route, APPEARANCE, "pref_number_row_height"),
 
         SearchableSetting(R.string.settings_default_currency_title, "currency symbol dollar euro pound", SettingsRoute.AppearanceLayout.route, APPEARANCE, "pref_currency_key"),

@@ -8,16 +8,21 @@
     <switch>
         <case latin:numberRow="true">
             <Row latin:keyWidth="10%p" latin:digitRow="true">
-                <include latin:keyboardLayout="@xml/rowkeys_symbols_shift_extra"/>
+                <Key latin:keySpec="±"/>
+                <Key latin:keySpec="≈"/>
+                <Key latin:keySpec="≠"/>
+                <Key latin:keySpec="∞"/>
+                <Key latin:keySpec="№"/>
+                <Key latin:keySpec="…"/>
+                <Key latin:keySpec="—" latin:moreKeys="–,−"/>
+                <Key latin:keySpec="!text/keyspec_left_double_angle_quote"/>
+                <Key latin:keySpec="!text/keyspec_right_double_angle_quote"/>
+                <Key latin:keySpec="₽" latin:moreKeys="¥,₿"/>
             </Row>
         </case>
     </switch>
-    <Row
-        latin:keyWidth="@fraction/config_key_width_9_column"
-        latin:spacerWidth="@fraction/config_spacer_width_9_column">
-        <Spacer latin:backgroundType="normal"/>
+    <Row latin:keyWidth="10%p">
         <include latin:keyboardLayout="@xml/rowkeys_symbols_shift2"/>
-        <Spacer latin:backgroundType="normal"/>
     </Row>
     <Row latin:keyWidth="10%p">
         <Key

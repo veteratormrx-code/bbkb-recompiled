@@ -59,6 +59,46 @@ public class KeyboardParams {
 
     public boolean mAllowRedundantMoreKeys;
 
+    private static final String[] LETTER_SYMBOL_ROWS = {
+            "1234567890°^~", "@#$_&-+()/~", "*\"':;!?\\%", "€£₽¥¢§±×÷©®™"
+    };
+    private static final String TOP_ROW_WITH_DIGITS = "%\\|=[]<>{}°^~";
+    private static final String RUSSIAN_MIDDLE_ROW = "@#₽_&-+()/~";
+    private static final int ALL_DIGITS = (1 << 10) - 1;
+    boolean mLetterSymbolsEnabled;
+    private int mDigitsInRow;
+    private boolean mHasSeparateDigitRow;
+    private int mLetterSymbolRow;
+    private int mLetterSymbolColumn;
+
+    /** The top letter row has punctuation when the keyboard already supplies 0–9. */
+    public int nextLongPressSymbol(int code) {
+        if (!mLetterSymbolsEnabled) return 0;
+        if (code >= '0' && code <= '9') {
+            mDigitsInRow |= 1 << (code - '0');
+        }
+        if (!Character.isLetter(code)) return 0;
+        int column = mLetterSymbolColumn++;
+        if (mLetterSymbolRow >= LETTER_SYMBOL_ROWS.length) return 0;
+        String symbols = LETTER_SYMBOL_ROWS[mLetterSymbolRow];
+        if (mLetterSymbolRow == 0 && mHasSeparateDigitRow) {
+            symbols = TOP_ROW_WITH_DIGITS;
+        } else if (mLetterSymbolRow == 1 && "ru".equals(mId.mLocale.getLanguage())) {
+            symbols = RUSSIAN_MIDDLE_ROW;
+        }
+        return column < symbols.length() ? symbols.charAt(column) : 0;
+    }
+
+    void finishLetterSymbolRow() {
+        if (mLetterSymbolColumn != 0) {
+            mLetterSymbolRow++;
+            mLetterSymbolColumn = 0;
+        } else if (mDigitsInRow == ALL_DIGITS) {
+            mHasSeparateDigitRow = true;
+        }
+        mDigitsInRow = 0;
+    }
+
     public KeyboardId mId;
 
     public int mOccupiedHeight;

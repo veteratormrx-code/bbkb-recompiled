@@ -39,6 +39,7 @@ import dev.bbkb.ime.core.shared.TypefaceUtils;
 import dev.bbkb.ime.keyboard.inputboard.emoji.EmojiKeyboard;
 import dev.bbkb.ime.keyboard.internal.KeyVisualAttributes;
 import dev.bbkb.ime.keyboard.internal.KeyHintPosition;
+import dev.bbkb.ime.keyboard.internal.MoreKeySpec;
 import dev.bbkb.ime.keyboard.internal.KeyDrawParams;
 
 import java.util.ArrayList;
@@ -1084,7 +1085,16 @@ public class KeyboardView extends View {
                 drawDrawable(canvas, iconDrawable, iconX, iconY, iconWidth, iconHeight);
             }
         }
-        if (key.hasLongPressKey()) {
+        MoreKeySpec symbol = key.getPreferredLongPressSymbol();
+        if (symbol != null) {
+            KeyHintPosition corner = key.getHintLabel() == null
+                    ? KeyHintPosition.TOP_RIGHT_CORNER : KeyHintPosition.TOP_LEFT_CORNER;
+            // Leave room for suggestions that sit just above the letter row.
+            canvas.save();
+            canvas.translate(0, 4 * this.density);
+            drawHintLabelOrIcon(key, symbol.getLabel(), null, corner, canvas, paint, formatter);
+            canvas.restore();
+        } else if (key.hasLongPressKey()) {
             drawPopupHint(key, canvas, paint, formatter);
         }
         if (!key.hasPopupHint() || key.getMoreKeys() == null) {
@@ -1199,7 +1209,7 @@ public class KeyboardView extends View {
             switch (mode) {
                 case TOP_LEFT_CORNER:
                 case TOP_RIGHT_CORNER:
-                    hintY = this.popupHintLetterPadding + capInsetV + (hasLabel ? rect.height() : 0);
+                    hintY = this.popupHintLetterPadding + capInsetV - (hasLabel ? rect.top : 0);
                     break;
                 case BOTTOM_LEFT_CORNER:
                 case BOTTOM_RIGHT_CORNER:

@@ -8,6 +8,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
 import dev.bbkb.ime.R;
+import dev.bbkb.ime.keyboard.internal.MoreKeySpec;
 
 import java.util.List;
 
@@ -102,6 +103,11 @@ public final class KeyboardKeyAccessibility extends ExploreByTouchHelper {
         }
         Key key = keys.get(virtualViewId);
         node.setContentDescription(describe(keyboardView.getContext(), key.getCode(), key.getLabel()));
+        MoreKeySpec symbol = key.getPreferredLongPressSymbol();
+        if (symbol != null) {
+            node.setHintText(keyboardView.getContext().getString(R.string.accessibility_long_press_symbol,
+                    symbol.getLabel()));
+        }
         node.setBoundsInParent(new Rect(
                 key.getX(), key.getY(), key.getX() + key.getWidth(), key.getY() + key.getHeight()));
         node.setFocusable(true);

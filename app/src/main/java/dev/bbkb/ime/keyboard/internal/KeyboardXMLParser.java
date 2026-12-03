@@ -19,6 +19,7 @@ import dev.bbkb.ime.core.locale.SubtypeDisplayNameHelper;
 import dev.bbkb.ime.core.shared.XmlParseUtils;
 import dev.bbkb.ime.keyboard.Key;
 import dev.bbkb.ime.keyboard.Keyboard;
+import dev.bbkb.ime.core.settings.PrefsManager;
 
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
@@ -77,6 +78,8 @@ public class KeyboardXMLParser<KP extends KeyboardParams> {
      */
     public KeyboardXMLParser<KP> load(int xmlId, KeyboardId keyboardId) {
         this.mParams.mId = keyboardId;
+        this.mParams.mLetterSymbolsEnabled = keyboardId.isAlphabetKeyboard() && !keyboardId.isPkbKeyboard()
+                && PrefsManager.INSTANCE.getPrefs(this.mContext).getBoolean(PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS, false);
 
         int resolvedResourceId = DeviceProfile.resolveLayoutResource(this.mResources, xmlId);
         
@@ -537,6 +540,7 @@ public class KeyboardXMLParser<KP extends KeyboardParams> {
         }
         addEdgeSpace(this.mParams.mRightPadding, keyboardRow);
         this.mCurrentY += keyboardRow.getRowHeight();
+        this.mParams.finishLetterSymbolRow();
         this.mCurrentRow = null;
         this.mTopEdge = false;
     }

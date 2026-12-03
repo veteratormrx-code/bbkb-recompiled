@@ -8,6 +8,7 @@ import android.view.inputmethod.InputMethodSubtype
 import androidx.test.core.app.ApplicationProvider
 import dev.bbkb.ime.core.locale.ResourceLocaleUtils
 import dev.bbkb.ime.core.locale.RichInputMethodManager
+import dev.bbkb.ime.core.settings.PrefsManager
 import dev.bbkb.ime.keyboard.inputboard.BoardKeyboardFactory
 import dev.bbkb.ime.keyboard.inputboard.emoji.EmojiTestEnv
 import org.junit.After
@@ -16,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +91,75 @@ class KeyboardBuilderCacheTest {
         val second = builder(field(withAppState = true))
         assertSame(first.getKeyboard(0), second.getKeyboard(0))
         assertSame(first.getKeyboard(5), second.getKeyboard(5))
+    }
+
+    @Test
+    fun letterSymbolsFollowTheSettingWithoutReplacingAccentsOrNumberRowKeys() {
+        val prefs = PrefsManager.getPrefs(app)
+        val option = PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS
+        try {
+            prefs.edit().putBoolean(option, false).putBoolean(NumberRow.PREF, true).commit()
+            val builder = builder(field())
+            val standard = builder.getKeyboard(0)
+            val accents = standard.keys.first { it.code == 'e'.code }.moreKeys.map { it.code }
+            assertNull(standard.keys.first { it.code == 'q'.code }.preferredLongPressSymbol)
+
+            prefs.edit().putBoolean(option, true).commit()
+            val withSymbols = builder.getKeyboard(0)
+            assertNotSame(standard, withSymbols)
+            fun hint(letter: Char) = withSymbols.keys.first { it.code == letter.code }.preferredLongPressSymbol.code
+            assertEquals('%'.code, hint('q'))
+            assertEquals('|'.code, hint('e'))
+            assertEquals('@'.code, hint('a'))
+            assertEquals('*'.code, hint('z'))
+            val accentedKey = withSymbols.keys.first { it.code == 'e'.code }
+            assertEquals('|'.code, accentedKey.moreKeys.first().code)
+            assertTrue(accentedKey.moreKeys.map { it.code }.containsAll(accents + '¦'.code))
+            assertEquals(accentedKey.moreKeys.size, accentedKey.moreKeys.map { it.code }.toSet().size)
+            assertTrue(withSymbols.keys.none {
+                (it.preferredLongPressSymbol?.code ?: 0) in '0'.code..'9'.code
+            })
+            assertNull(withSymbols.keys.first { it.code == '1'.code }.preferredLongPressSymbol)
+            assertTrue(builder.getKeyboard(5).keys.none { it.preferredLongPressSymbol != null })
+
+            prefs.edit().putBoolean(NumberRow.PREF, false).commit()
+            val withoutDigitRow = builder.getKeyboard(0)
+            assertEquals('1'.code, withoutDigitRow.keys.first { it.code == 'q'.code }.preferredLongPressSymbol.code)
+            val accentedWithDigitHint = withoutDigitRow.keys.first { it.code == 'e'.code }
+            assertEquals('3'.code, accentedWithDigitHint.moreKeys.first().code)
+            assertTrue(accentedWithDigitHint.moreKeys.map { it.code }.containsAll(accents))
+
+            prefs.edit().putBoolean(option, false).commit()
+            assertNull(builder.getKeyboard(0).keys.first { it.code == 'q'.code }.preferredLongPressSymbol)
+        } finally {
+            prefs.edit().remove(option).remove(NumberRow.PREF).commit()
+        }
+    }
+
+    @Test
+    fun symbolPagesPutCommonSymbolsInDirectRowsAndExposeMoreWhenNumberRowIsOn() {
+        val prefs = PrefsManager.getPrefs(app)
+        fun rows(keyboard: Keyboard): List<String> = keyboard.keys
+            .filter { it.code > 32 }.groupBy { it.y }.values
+            .map { keys -> keys.joinToString("") { it.code.toChar().toString() } }
+        try {
+            prefs.edit().putBoolean(NumberRow.PREF, false).commit()
+            val builder = builder(field())
+            assertEquals(
+                listOf("1234567890", "@#\$_&-+()/", "*\"':;!?"),
+                rows(builder.getKeyboard(5)).take(3),
+            )
+            assertEquals(
+                listOf("~`|•√π÷×§Δ", "£€\$¢^°={}\\", "%©®™✓[]"),
+                rows(builder.getKeyboard(6)).take(3),
+            )
+
+            prefs.edit().putBoolean(NumberRow.PREF, true).commit()
+            assertEquals("%\\|=[]<>{}", rows(builder.getKeyboard(5))[1])
+            assertEquals("±≈≠∞№…—«»₽", rows(builder.getKeyboard(6))[1])
+        } finally {
+            prefs.edit().remove(NumberRow.PREF).commit()
+        }
     }
 
     @Test

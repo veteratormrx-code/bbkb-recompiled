@@ -580,6 +580,40 @@ class KeyboardStateTest {
     }
 
     @Test
+    fun manualShiftOffSurvivesAutoCapsRefreshUntilTheNextEdit() {
+        startInput()
+        state.requestShiftMode(AUTO_CAPS_ON, NO_RECAPITALIZE)
+        tapShiftKey()
+
+        state.requestShiftMode(AUTO_CAPS_ON, NO_RECAPITALIZE)
+        state.onInputCodeChanged(' '.code, AUTO_CAPS_ON, NO_RECAPITALIZE)
+        assertTrue(state.suppressesAutoShift(AUTO_CAPS_ON))
+        assertFalse(state.suppressesAutoShift(android.text.TextUtils.CAP_MODE_CHARACTERS))
+        assertFalse(tracker.isShiftedOrShiftLocked)
+
+        state.onInputCodeChanged('a'.code, 0, NO_RECAPITALIZE)
+        state.requestShiftMode(AUTO_CAPS_ON, NO_RECAPITALIZE)
+        assertFalse(state.suppressesAutoShift(AUTO_CAPS_ON))
+        assertTrue(tracker.isAutomaticShifted)
+    }
+
+    @Test
+    fun pressingShiftAgainOrStartingAnEditorClearsTheManualOverride() {
+        startInput()
+        state.requestShiftMode(AUTO_CAPS_ON, NO_RECAPITALIZE)
+        tapShiftKey()
+        tapShiftKey()
+        assertFalse(state.suppressesAutoShift(AUTO_CAPS_ON))
+        assertTrue(tracker.isManualShifted)
+
+        state.requestShiftMode(AUTO_CAPS_ON, NO_RECAPITALIZE)
+        tapShiftKey()
+        assertTrue(state.suppressesAutoShift(AUTO_CAPS_ON))
+        startInput(autoCaps = AUTO_CAPS_ON)
+        assertFalse(state.suppressesAutoShift(AUTO_CAPS_ON))
+    }
+
+    @Test
     fun shiftKey_isInertInSymbolMode() {
         startInput()
         tapSymbolKey()

@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
 import dev.bbkb.ime.keyboard.Key;
@@ -40,6 +41,10 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
 
 
     private int mActivePointerId;
+    private final int mTouchSlop;
+    private Key mDefaultKeyOnHold;
+    private int mDownX;
+    private int mDownY;
 
     public MoreKeysKeyboardView(Context context, AttributeSet attributeSet) {
         this(context, attributeSet, R.attr.moreKeysKeyboardViewStyle);
@@ -48,6 +53,7 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
     public MoreKeysKeyboardView(Context context, AttributeSet attributeSet, int defStyle) {
         super(context, attributeSet, defStyle);
         this.mCoordinates = CoordinateUtils.newCoordinateArray();
+        this.mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         this.mController = EMPTY;
         TypedArray typedArrayObtainStyledAttributes = context.obtainStyledAttributes(attributeSet, R.styleable.MoreKeysKeyboardView, defStyle, R.style.MoreKeysKeyboardView);
         this.mDivider = typedArrayObtainStyledAttributes.getDrawable(R.styleable.MoreKeysKeyboardView_divider);
@@ -91,6 +97,7 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
             }
         }
         this.mCurrentKey = null;
+        this.mDefaultKeyOnHold = null;
         super.setKeyboard(keyboard);
         this.mKeyDetector.setKeyboard(keyboard, -getPaddingLeft(), (-getPaddingTop()) + getVerticalCorrection());
     }
@@ -118,6 +125,17 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
         controller.onShowMoreKeysPanel(this);
     }
 
+    public void setDefaultKeyOnHold(int symbolCode) {
+        this.mDefaultKeyOnHold = null;
+        if (symbolCode == 0) return;
+        for (Key key : getKeyboard().getKeys()) {
+            if (key.getCode() == symbolCode) {
+                this.mDefaultKeyOnHold = key;
+                break;
+            }
+        }
+    }
+
     protected int getDefaultCoordX() {
         return ((MoreKeysKeyboard) getKeyboard()).getDefaultCoordX();
     }
@@ -131,6 +149,8 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
     @Override
     public void onDownEvent(int x, int y, int pointerId, long eventTime) {
         this.mActivePointerId = pointerId;
+        this.mDownX = x;
+        this.mDownY = y;
         this.mCurrentKey = detectKey(x, y);
     }
 
@@ -163,7 +183,13 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
         if (this.mActivePointerId != pointerId) {
             return;
         }
-        this.mCurrentKey = detectKey(x, y);
+        Key selected = detectKey(x, y);
+        if (this.mDefaultKeyOnHold != null && Math.abs(x - this.mDownX) <= this.mTouchSlop
+                && Math.abs(y - this.mDownY) <= this.mTouchSlop) {
+            if (selected != null && selected != this.mDefaultKeyOnHold) setReleasedKeyGraphics(selected);
+            selected = this.mDefaultKeyOnHold;
+        }
+        this.mCurrentKey = selected;
         Key key = this.mCurrentKey;
         if (key != null) {
             setReleasedKeyGraphics(key);

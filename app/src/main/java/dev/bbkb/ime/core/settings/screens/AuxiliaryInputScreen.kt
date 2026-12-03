@@ -111,7 +111,8 @@ fun ClipboardSettingsScreen(onNavigateBack: () -> Unit) {
             summary = RowSummary.Res(R.string.clipboard_history_summary),
             modifier = Modifier.settingsSearchAnchor("pref_clipboard_history_enabled"),
             onWrite = { context, enabled ->
-                if (!enabled) ClipboardHistoryManager.clearHistory(context)
+                if (enabled) ClipboardHistoryManager.skipClipboardRecoveryBeforeNow(context)
+                else ClipboardHistoryManager.clearHistory(context)
             },
         ),
         Choice(

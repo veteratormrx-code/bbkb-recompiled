@@ -1531,12 +1531,15 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         if (c0979iM4088ac != null && c0979iM4088ac.isMainKeyboardShowing()) {
             return 0;
         }
-        // Always derive from caps mode: i is a symbol page order, not a shift state.
-        int iM4490d = getCapsMode(settingsValues);
-        if ((iM4490d & 4096) != 0) {
+        int capsMode = getCapsMode(settingsValues);
+        if (c0979iM4088ac != null && c0979iM4088ac.getKeyboardState() != null
+                && c0979iM4088ac.getKeyboardState().suppressesAutoShift(capsMode)) {
+            return 0;
+        }
+        if ((capsMode & 4096) != 0) {
             return 7;
         }
-        return iM4490d != 0 ? 5 : 0;
+        return capsMode != 0 ? 5 : 0;
     }
 
     /**

@@ -44,6 +44,8 @@ public class Key implements Comparable<Key> {
 
     /** {@code moreKeys} bit: {@code !noPanelAutoMoreKey!}. */
     private static final int MORE_KEYS_FLAGS_NO_PANEL_AUTO_MORE_KEY = 0x10000000;
+    /** The first more key is the symbol printed in the letter key's corner. */
+    private static final int MORE_KEYS_FLAGS_PREFERRED_SYMBOL = 0x08000000;
 
     private final MoreKeySpec keySpec;
 
@@ -309,7 +311,13 @@ public class Key implements Comparable<Key> {
         iMo7097a = iM7278a2 > 0 ? (iM7278a2 & 255) | 768 : iMo7097a;
         iMo7097a = KeySpecParser.getBooleanValue(strArrMo7099a, "!hasLabels!") ? iMo7097a | MORE_KEYS_FLAGS_HAS_LABELS : iMo7097a;
         iMo7097a = KeySpecParser.getBooleanValue(strArrMo7099a, "!needsDividers!") ? iMo7097a | MORE_KEYS_FLAGS_NEEDS_DIVIDERS : iMo7097a;
-        this.moreKeysFlags = KeySpecParser.getBooleanValue(strArrMo7099a, "!noPanelAutoMoreKey!") ? iMo7097a | MORE_KEYS_FLAGS_NO_PANEL_AUTO_MORE_KEY : iMo7097a;
+        int moreKeysFlags = KeySpecParser.getBooleanValue(strArrMo7099a, "!noPanelAutoMoreKey!")
+                ? iMo7097a | MORE_KEYS_FLAGS_NO_PANEL_AUTO_MORE_KEY : iMo7097a;
+        int symbol = keyboardParams.nextLongPressSymbol(getCode());
+        boolean preferSymbol = symbol != 0 && longPressKeySpecString == null
+                && (moreKeysFlags & MORE_KEYS_FLAGS_NO_PANEL_AUTO_MORE_KEY) == 0;
+        this.moreKeysFlags = preferSymbol ? moreKeysFlags | MORE_KEYS_FLAGS_PREFERRED_SYMBOL : moreKeysFlags;
+        String symbolAlternates = preferSymbol ? longPressSymbolAlternates(symbol) : "";
         String[] strArrM7283a = KeySpecParser.insertAdditionalMoreKeys(strArrMo7099a, (this.labelFlags & LABEL_FLAGS_DISABLE_ADDITIONAL_MORE_KEYS) != 0 ? null : keyStyle.parseStringArray(typedArray, R.styleable.Keyboard_Key_additionalMoreKeys));
         if (getCode() > 0) {
             String strM5463a = new String(Character.toChars(getCode()));
@@ -326,17 +334,29 @@ public class Key implements Comparable<Key> {
         }
         int i2 = strM6173a != null ? 1 : 0;
         int length = strArrM7283a != null ? strArrM7283a.length : 0;
-        if (length > 0 || i2 > 0) {
+        if (length > 0 || i2 > 0 || preferSymbol) {
             iMo7101c |= 8;
-            MoreKeySpec[] c1034aqArr2 = new MoreKeySpec[i2 + length];
-            if (strM6173a != null) {
-                c1034aqArr2[0] = new MoreKeySpec(strM6173a, false, locale);
+            MoreKeySpec[] c1034aqArr2 = new MoreKeySpec[i2 + length
+                    + (preferSymbol ? 1 + symbolAlternates.length() : 0)];
+            int i3 = 0;
+            if (preferSymbol) {
+                c1034aqArr2[i3++] = new MoreKeySpec(new String(Character.toChars(symbol)), 0, symbol, null);
             }
-            int i3 = i2;
+            if (strM6173a != null) {
+                c1034aqArr2[i3++] = new MoreKeySpec(strM6173a, false, locale);
+            }
             for (int i4 = 0; i4 < length; i4++) {
                 c1034aqArr2[i3] = new MoreKeySpec(strArrM7283a[i4], zM6177c, locale);
-                if (strM6198T == null || !locale.getLanguage().equals("el") || !c1034aqArr2[i3].getLabel().equals(strM6198T)) {
+                if ((!preferSymbol || c1034aqArr2[i3].getCode() != symbol)
+                        && (strM6198T == null || !locale.getLanguage().equals("el")
+                        || !c1034aqArr2[i3].getLabel().equals(strM6198T))) {
                     i3++;
+                }
+            }
+            for (int i4 = 0; i4 < symbolAlternates.length(); i4++) {
+                char alternate = symbolAlternates.charAt(i4);
+                if (!containsMoreKeyCode(c1034aqArr2, i3, alternate)) {
+                    c1034aqArr2[i3++] = new MoreKeySpec(String.valueOf(alternate), 0, alternate, null);
                 }
             }
             if (i3 != c1034aqArr2.length) {
@@ -481,6 +501,51 @@ public class Key implements Comparable<Key> {
         this.scanCode = -1;
     }
 
+    private static boolean containsMoreKeyCode(MoreKeySpec[] keys, int count, int code) {
+        for (int i = 0; i < count; i++) {
+            if (keys[i].getCode() == code) return true;
+        }
+        return false;
+    }
+
+    private static String longPressSymbolAlternates(int symbol) {
+        switch (symbol) {
+            case '%': return "‰‱";
+            case '\\': return "/|";
+            case '|': return "¦‖";
+            case '=': return "≠≈≤≥";
+            case '[': return "{(⟨";
+            case ']': return "})⟩";
+            case '<': return "≤‹«";
+            case '>': return "≥›»";
+            case '{': return "[(⟨";
+            case '}': return "])⟩";
+            case '@': return "©®™";
+            case '#': return "№♯";
+            case '$':
+            case '₽': return "$₽€£¥¢";
+            case '_':
+            case '-': return "‐–—−";
+            case '&': return "§¶";
+            case '+': return "±×÷";
+            case '(': return "[{⟨";
+            case ')': return "]}⟩";
+            case '/': return "\\÷";
+            case '~': return "≈∼";
+            case '*': return "×•★";
+            case '"': return "“”«»„";
+            case '\'': return "‘’‚`";
+            case ':': return "∶∷";
+            case ';': return "；";
+            case '!': return "¡‼";
+            case '?': return "¿⁇";
+            case '°': return "′″℃℉";
+            default:
+                return symbol >= '0' && symbol <= '9'
+                        ? String.valueOf("⁰¹²³⁴⁵⁶⁷⁸⁹".charAt(symbol - '0')) : "";
+        }
+    }
+
     private static int calculateHashCode(Key key) {
         Object[] objArr = new Object[13];
         int iHashCode = 0;
@@ -501,14 +566,16 @@ public class Key implements Comparable<Key> {
             iHashCode = key.longPressData.longPressKeySpec.hashCode();
         }
         objArr[12] = Integer.valueOf(iHashCode);
-        return Arrays.hashCode(objArr);
+        int hash = Arrays.hashCode(objArr);
+        return (key.moreKeysFlags & MORE_KEYS_FLAGS_PREFERRED_SYMBOL) != 0 ? 31 * hash + 1 : hash;
     }
 
     private boolean equalsInternal(Key key) {
         if (this == key) {
             return true;
         }
-        return key.centerX == this.centerX && key.centerY == this.centerY && key.width == this.width && key.height == this.height && this.keySpec.equals(key.keySpec) && TextUtils.equals(key.hintLabel, this.hintLabel) && key.backgroundType == this.backgroundType && Arrays.equals(key.moreKeys, this.moreKeys) && Arrays.equals(key.keyLabelSet, this.keyLabelSet) && key.actionFlags == this.actionFlags && key.labelFlags == this.labelFlags;
+        return key.centerX == this.centerX && key.centerY == this.centerY && key.width == this.width && key.height == this.height && this.keySpec.equals(key.keySpec) && TextUtils.equals(key.hintLabel, this.hintLabel) && key.backgroundType == this.backgroundType && Arrays.equals(key.moreKeys, this.moreKeys) && Arrays.equals(key.keyLabelSet, this.keyLabelSet) && key.actionFlags == this.actionFlags && key.labelFlags == this.labelFlags
+                && ((key.moreKeysFlags ^ this.moreKeysFlags) & MORE_KEYS_FLAGS_PREFERRED_SYMBOL) == 0;
     }
 
     @Override // java.lang.Comparable
@@ -661,7 +728,13 @@ public class Key implements Comparable<Key> {
     }
 
     public final boolean hasMoreKeys() {
-        return (this.actionFlags & 8) != 0 && (this.labelFlags & 131072) == 0;
+        return getPreferredLongPressSymbol() != null
+                || ((this.actionFlags & 8) != 0 && (this.labelFlags & 131072) == 0);
+    }
+
+    public MoreKeySpec getPreferredLongPressSymbol() {
+        return (this.moreKeysFlags & MORE_KEYS_FLAGS_PREFERRED_SYMBOL) != 0
+                && this.moreKeys != null && this.moreKeys.length > 0 ? this.moreKeys[0] : null;
     }
 
     public KeyVisualAttributes getKeyData() {

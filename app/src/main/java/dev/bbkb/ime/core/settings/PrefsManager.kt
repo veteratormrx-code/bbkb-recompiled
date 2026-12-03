@@ -66,6 +66,7 @@ object PrefsManager {
         const val SPACEBAR_LANGUAGE_DISPLAY = "pref_spacebar_language_display"
         const val BLACK_NAV_BAR = "pref_keyboard_black_nav_bar"
         const val SWIPE_UP_SUGGESTION = "pref_vkb_swipe_up_suggestion"
+        const val VKB_LONG_PRESS_SYMBOLS = "pref_vkb_long_press_symbols"
 
         const val DEBUG_AUTOFILL = "debug_autofill"
         const val DEBUG_AUTOFILL_LOGGING = "debug_autofill_logging"

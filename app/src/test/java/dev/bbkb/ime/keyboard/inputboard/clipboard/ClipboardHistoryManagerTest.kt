@@ -19,6 +19,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.Executor
@@ -307,6 +308,72 @@ class ClipboardHistoryManagerTest {
 
         assertTrue("nothing captured", history.history.isEmpty())
         assertEquals("and nothing announced", 0, historyChanges)
+    }
+
+    private fun copyWhileManagerIsStopped(clip: ClipData, copiedAt: Long = now) {
+        history.release()
+        system.setPrimaryClip(clip)
+        // Robolectric stamps writes with uptime. Android uses wall time for clipboard metadata.
+        ReflectionHelpers.setField(clip.description, "mTimeStamp", copiedAt)
+        history = newManager()
+        history.addHistoryChangedListener(changeListener)
+    }
+
+    @Test
+    fun openingRecoversAnHtmlCopyMadeBeforeTheListenerStarted() {
+        copyWhileManagerIsStopped(ClipData.newHtmlText("label", "from the popup", "<b>from the popup</b>"))
+        now += 1_000
+
+        assertTrue(texts().isEmpty())
+        history.refreshForBoard()
+        assertEquals(listOf("from the popup"), texts())
+        assertEquals(START, entry("from the popup").createdAtMs)
+
+        history.release()
+        history = newManager()
+        history.refreshForBoard()
+        assertEquals(START, entry("from the popup").createdAtMs)
+    }
+
+    @Test
+    fun openingDoesNotRecoverCopiesMadeBeforeExplicitClear() {
+        copyWhileManagerIsStopped(ClipData.newPlainText("label", "cleared"))
+        now += 1_000
+        history.clearHistory()
+        history.release()
+        history = newManager()
+        history.refreshForBoard()
+        assertTrue(texts().isEmpty())
+    }
+
+    @Test
+    fun openingDoesNotRecoverSensitiveOrExpiredText() {
+        val secret = ClipData.newPlainText("label", "sensitive").apply {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        copyWhileManagerIsStopped(secret)
+        history.refreshForBoard()
+        assertTrue(texts().isEmpty())
+
+        now += 2 * HOUR
+        copyWhileManagerIsStopped(ClipData.newPlainText("label", "expired"), now - HOUR - 1)
+        history.refreshForBoard()
+        assertTrue(texts().isEmpty())
+    }
+
+    @Test
+    fun openingDoesNotRecoverAnUnobservedCopyFromAPrivateSession() {
+        copyWhileManagerIsStopped(ClipData.newPlainText("label", "private"))
+        history.setNoPersonalizedLearning(true)
+        history.refreshForBoard()
+        assertTrue(texts().isEmpty())
+
+        now += 1_000
+        history.setNoPersonalizedLearning(false)
+        history.refreshForBoard()
+        assertTrue(texts().isEmpty())
     }
 
     @Test

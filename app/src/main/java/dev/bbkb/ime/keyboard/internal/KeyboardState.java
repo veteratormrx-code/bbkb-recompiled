@@ -1,5 +1,6 @@
 package dev.bbkb.ime.keyboard.internal;
 
+import android.text.TextUtils;
 import android.util.Log;
 
 import dev.bbkb.ime.core.Constants;
@@ -21,6 +22,7 @@ public final class KeyboardState {
     }
 
     private boolean isShiftLockReleased;
+    private boolean automaticShiftSuppressed;
 
     private boolean isCapitalizationEnabled;
 
@@ -299,6 +301,7 @@ public final class KeyboardState {
      */
     public void onStartInput(int autoCapsFlags, int recapitalizeMode, Locale locale, int inputType, String packageName) {
         this.shiftModeTracker.setShiftLocked(false);
+        this.automaticShiftSuppressed = false;
         this.wasShiftLockedBeforeSymbol = false;
         this.savedSymbolPageIndex = 0;
         this.shiftKeyState.onRelease();
@@ -852,12 +855,18 @@ public final class KeyboardState {
             }
             // A chorded shift cannot reach here (the guard requires isReleasing()); handle it
             // before the guard if ever needed.
-            setShiftMode(autoCapsFlags == 0 ? 0 : 2);
+            setShiftMode(autoCapsFlags == 0 || suppressesAutoShift(autoCapsFlags) ? 0 : 2);
         }
+    }
+
+    /** A manual Shift-off overrides sentence/word capitalization until the next text edit. */
+    public boolean suppressesAutoShift(int autoCapsFlags) {
+        return this.automaticShiftSuppressed && (autoCapsFlags & TextUtils.CAP_MODE_CHARACTERS) == 0;
     }
 
     private void onShiftKeyPress() {
         if (RECAPITALIZE_NONE == this.requestedShiftMode && this.currentMode == KeyboardModeState.ALPHABET) {
+            this.automaticShiftSuppressed = false;
             this.isCapitalizationEnabled = this.switcherCallbacks.shouldCapitalizeAfterSpace();
             if (!this.isCapitalizationEnabled) {
                 this.switcherCallbacks.onStartBatchInput();
@@ -941,6 +950,7 @@ public final class KeyboardState {
                         setShiftMode(0);
                         this.isShiftLockReleased = true;
                     } else if (this.shiftModeTracker.isManualShiftedFromAutomaticShifted() && this.shiftKeyState.isPressing() && !withSliding) {
+                        this.automaticShiftSuppressed = true;
                         setShiftMode(0);
                         this.isShiftLockReleased = true;
                     } else if ((this.shiftModeTracker.isManualShifted() || this.shiftModeTracker.isShiftLocked()) && this.shiftKeyState.isIgnoring() && !withSliding) {
@@ -975,6 +985,9 @@ public final class KeyboardState {
      * @param autoCapsFlags the auto-caps flags, {@code recapitalizeMode} the recapitalize mode
      */
     public void onInputCodeChanged(int code, int autoCapsFlags, int recapitalizeMode) {
+        if ((code > 0 && code != ' ') || code == -4 || code == -5) {
+            this.automaticShiftSuppressed = false;
+        }
         switch (this.switchState) {
             case 1:
                 if (this.currentMode != KeyboardModeState.EMOJI) {

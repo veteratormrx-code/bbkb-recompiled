@@ -175,6 +175,12 @@ fun SizeLayoutScreen(onNavigateBack: () -> Unit) {
             icon = drawableIcon(R.drawable.ic_settings_keyboard_height),
             modifier = Modifier.settingsSearchAnchor("pref_number_row"),
         ),
+        Toggle(
+            store = boolPref(PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS, false),
+            title = R.string.settings_long_press_symbols_title,
+            summary = RowSummary.Res(R.string.settings_long_press_symbols_summary),
+            modifier = Modifier.settingsSearchAnchor(PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS),
+        ),
         Choice(
             store = stringPref(dev.bbkb.ime.keyboard.NumberRow.HEIGHT_PREF, dev.bbkb.ime.keyboard.NumberRow.HEIGHT_REGULAR),
             title = R.string.settings_number_row_height_title,

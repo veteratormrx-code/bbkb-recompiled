@@ -613,6 +613,8 @@ public final class MainKeyboardView extends KeyboardView implements GestureEvent
         View view = key.isFunctionalKey() ? this.mMoreKeysKeyboardForActionContainer : this.mMoreKeysKeyboardContainer;
         MoreKeysKeyboardView moreKeysKeyboardView = (MoreKeysKeyboardView) view.findViewById(R.id.more_keys_keyboard_view);
         moreKeysKeyboardView.setKeyboard(c0965eMo5338b);
+        MoreKeySpec symbol = key.getPreferredLongPressSymbol();
+        moreKeysKeyboardView.setDefaultKeyOnHold(symbol == null ? 0 : symbol.getCode());
         view.measure(-2, -2);
         return moreKeysKeyboardView;
     }

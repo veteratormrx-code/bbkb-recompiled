@@ -527,7 +527,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
             resources = setOf(
                 "settings_auxiliary_input_title",
                 "settings_root_tools_title", "settings_root_tools_summary",
-                "settings_pkb_multifunction_action_clipboard", "settings_root_clipboard_summary",
+                "clipboard_board_title", "settings_root_clipboard_summary",
                 "settings_shake_title", "settings_gestures_shake_summary",
             ),
             literals = emptySet(),
@@ -693,7 +693,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
             resources = setOf(
                 "settings_customize_menu_hidden_header", "settings_customize_menu_instructions",
                 "settings_customize_menu_title", "settings_uim_shown_count_title",
-                "settings_pkb_multifunction_action_clipboard",
+                "clipboard_board_title",
                 "settings_pkb_multifunction_action_emoji", "settings_pkb_multifunction_action_fcc",
                 "settings_pkb_multifunction_action_number_pad", "settings_uim_toggle_handwriting",
                 "settings_uim_toggle_text_edit", "settings_uim_toggle_translate", "settings_uim_toggle_voice"
@@ -910,6 +910,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
             resources = setOf(
                 "settings_root_size_title",
                 "settings_number_row_title", "settings_number_row_summary",
+                "settings_long_press_symbols_title", "settings_long_press_symbols_summary",
                 "settings_number_row_height_title", "settings_keyboard_height_regular",
                 "settings_keyboard_height_title",
             ),
@@ -933,7 +934,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
             route = SettingsRoute.Clipboard.route,
             title = "Clipboard",
             resources = setOf(
-                "settings_pkb_multifunction_action_clipboard",
+                "clipboard_board_title",
                 "clipboard_history_title", "clipboard_history_summary",
                 "clipboard_retention_title", "clipboard_retention_1h",
                 "clipboard_link_previews_title", "clipboard_link_previews_summary",
@@ -974,7 +975,7 @@ class SettingsScreenRenderTest(private val screenName: String) {
                 "settings_languages_summary",
                 "settings_switch_keyboard_summary", "settings_switch_keyboard_title",
                 "settings_mlkit_summary", "settings_mlkit_title",
-                "settings_pkb_multifunction_action_clipboard",
+                "clipboard_board_title",
                 "settings_preferences_summary", "settings_preferences_title",
                 "settings_privacy_title",
                 "settings_root_clipboard_summary", "settings_root_emoji_summary",

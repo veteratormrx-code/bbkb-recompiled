@@ -348,6 +348,9 @@
     <string name="accessibility_keyboard_letters">Клавиатура</string>
     <string name="accessibility_key_space">Пробел</string>
     <string name="accessibility_key_unnamed">Клавиша</string>
+    <string name="settings_long_press_symbols_title">Символы на буквах</string>
+    <string name="settings_long_press_symbols_summary">Удерживайте букву и отпустите её, чтобы ввести символ в углу клавиши</string>
+    <string name="accessibility_long_press_symbol">Удерживайте для ввода %1$s</string>
     <string name="settings_number_row_title">Ряд цифр</string>
     <string name="settings_number_row_summary">Постоянный ряд 1–0 над буквами. Долгое нажатие открывает символ.</string>
     <string name="settings_number_row_height_title">Высота ряда цифр</string>

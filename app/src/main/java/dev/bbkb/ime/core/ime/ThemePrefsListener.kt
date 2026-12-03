@@ -74,6 +74,7 @@ class ThemePrefsListener(private val ime: BlackBerryIME) : SharedPreferences.OnS
             || "pref_toolbar_mode" == key || dev.bbkb.ime.keyboard.auxbar.CompactToolbar.PREF_SUGGESTIONS == key
             || dev.bbkb.ime.keyboard.auxbar.CompactToolbar.PREF_SPACE_PREDICTION == key
             || PrefsManager.Keys.SPACEBAR_LANGUAGE_DISPLAY == key || PrefsManager.Keys.BLACK_NAV_BAR == key
+            || PrefsManager.Keys.VKB_LONG_PRESS_SYMBOLS == key
             || dev.bbkb.ime.keyboard.NumberRow.HEIGHT_PREF == key) {
             ime.numberPadController?.invalidateKeyboard()
             KeyboardBuilder.clearKeyboardCache()
