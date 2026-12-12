@@ -8,6 +8,7 @@ import dev.bbkb.ime.core.SymbolPageProvider
 import dev.bbkb.ime.core.settings.util.SettingsManager
 import dev.bbkb.ime.core.settings.util.SettingsValues
 import dev.bbkb.ime.core.suggestion.SuggestedWords
+import dev.bbkb.ime.core.suggestion.TypingSlipSuggestions
 import dev.bbkb.ime.core.textinput.composing.CommitEventRecord
 import dev.bbkb.ime.core.textinput.connection.EditorCapabilities
 import dev.bbkb.ime.harness.PipelineHarness
@@ -379,6 +380,41 @@ class CommitEntryPointsCharacterisationTest {
         h.inputLogic.commitTouchEventText()
 
         assertEquals("hi", h.editor.text)
+        assertEquals("", log())
+    }
+
+    private fun showSlip(typed: String, replacement: String): SuggestedWords {
+        val items = arrayListOf<SuggestedWords.SuggestedWordInfo>()
+        TypingSlipSuggestions.merge(items, typed, replacement, false)
+        return SuggestedWords(items, false, false, 0).also {
+            it.mRequestEditCount = h.inputLogic.mComposingTracker.editCount
+            h.inputLogic.mCurrentSuggestions = it
+        }
+    }
+
+    @Test
+    fun splitPickReplacesJustTheComposingWordAndDoesNotTeachOneGluedToken() {
+        armComposing("какдела", at = "До:  потом", cursor = 4)
+        val shown = showSlip("какдела", "как дела")
+        h.inputLogic.handleManualPick(
+            settings(false), shown.getWordInfo(1), symbolPages(), 0, h.uiHandler, InputSource.SOFTWARE,
+        )
+        assertEquals("До: как дела потом", h.editor.text)
+        assertFalse(h.editor.hasComposingRegion())
+        verify(learning(), never()).learnTypedWord("как дела")
+        verify(learning(), never()).learnTypedWord("какдела")
+    }
+
+    @Test
+    fun staleDigitPickDoesNotOverwriteNewComposition() {
+        armComposing("h3llo")
+        val shown = showSlip("h3llo", "hello")
+        shown.mRequestEditCount--
+        h.inputLogic.handleManualPick(
+            settings(), shown.getWordInfo(1), symbolPages(), 0, h.uiHandler, InputSource.SOFTWARE,
+        )
+        assertEquals("h3llo", h.editor.text)
+        assertTrue(h.editor.hasComposingRegion())
         assertEquals("", log())
     }
 

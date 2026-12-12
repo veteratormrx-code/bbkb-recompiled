@@ -67,7 +67,7 @@ class SuggestionEngineTypedWordGuardTest {
         `when`(t.isPredictionMode()).thenReturn(false)
         `when`(t.isAllCaps()).thenReturn(false)
         `when`(t.shouldCapitalizeFirstLetter()).thenReturn(false)
-        `when`(t.hasDigits()).thenReturn(false)
+        `when`(t.hasDigits()).thenReturn(typed.any(Char::isDigit))
         `when`(t.hasMultipleUpperCase()).thenReturn(false)
         `when`(t.isGestureInput()).thenReturn(false)
         `when`(t.looksLikeURL()).thenReturn(false)
@@ -94,7 +94,7 @@ class SuggestionEngineTypedWordGuardTest {
     private fun run(
         typed: String,
         autoCorrectEnabled: Boolean = true,
-        hyphenSuggestions: Boolean = false,
+        typingCorrections: Boolean = false,
         gesture: Boolean = false,
     ): SuggestedWords {
         var out: SuggestedWords? = null
@@ -105,7 +105,7 @@ class SuggestionEngineTypedWordGuardTest {
             tracker,
             PrevWordsInfo.EMPTY_PREV_WORDS_INFO,
             null,
-            SuggestionStripSettings(false, null, false, hyphenSuggestions),
+            SuggestionStripSettings(false, null, false, typingCorrections),
             autoCorrectEnabled,
             0,
         ) { out = it }
@@ -113,11 +113,85 @@ class SuggestionEngineTypedWordGuardTest {
     }
 
     @Test
+    fun missingSpacesAndInteriorDigitAreSelectableWithOrWithoutAutocorrect() {
+        for ((typed, expected) in listOf(
+            "Какдела" to "Как дела", "доброеутро" to "доброе утро", "приветмир" to "привет мир",
+            "Прив5т" to "Привет", "пр1вет" to "привет",
+            "подск4зки" to "подсказки", "здра4ствуйте" to "здравствуйте",
+            "всемпривет" to "всем привет", "ядома" to "я дома",
+            "helloworld" to "hello world", "Thankyou" to "Thank you", "H3llo" to "Hello",
+        )) {
+            val locale = if (typed.first().lowercaseChar() in 'а'..'я') Locale.forLanguageTag("ru") else Locale.US
+            engineReturns(typed to KIND_TYPED, locale = locale)
+            for (enabled in listOf(false, true)) {
+                val result = run(typed, enabled, typingCorrections = true)
+                assertFalse(typed, result.mWillAutoCorrect)
+                assertEquals(typed, result.getWord(0))
+                assertTrue("$typed: $result", result.size() >= 2)
+                assertEquals(typed, expected, result.getWord(1))
+                assertTrue(typed, result.getWordInfo(1).isTypingSlip)
+                assertEquals(typed, result.getWordInfo(1).replacementSource)
+            }
+        }
+    }
+
+    @Test
+    fun skipNumbersAddressesIdentifiersAndProtectedOrKnownWords() {
+        for (typed in listOf("h3ll0", "h3llo2", "3ello", "hell0", "H3LLO", "helloWorld", "h3llo.com",
+                "r2d2", "mp3", "IPv6", "abc_3", "mail@h3llo", "h3llо", "notawordzzz", "1234", "today")) {
+            engineReturns(typed to KIND_TYPED)
+            val result = run(typed, typingCorrections = true)
+            assertFalse(typed, (0 until result.size()).any { result.getWordInfo(it).isTypingSlip })
+        }
+        engineReturns("helloworld" to KIND_TYPED)
+        assertEquals(1, run("helloworld", typingCorrections = false).size())
+        assertEquals(1, run("helloworld", typingCorrections = true, gesture = true).size())
+        engine.setBlockAutoCorrect(true)
+        assertEquals(1, run("helloworld", typingCorrections = true).size())
+        engine.setBlockAutoCorrect(false)
+        dictionaryKnows("helloworld")
+        assertEquals(1, run("helloworld", autoCorrectEnabled = false, typingCorrections = true).size())
+        assertEquals(1, run("helloworld", autoCorrectEnabled = true, typingCorrections = true).size())
+        engine.setPersonalWordLookupForTest { it == "h3llo" }
+        engineReturns("h3llo" to KIND_TYPED)
+        assertEquals(1, run("h3llo", typingCorrections = true).size())
+    }
+
+    @Test
+    fun aSlipNeverTakesTheSlotUsedForAMacro() {
+        engineReturns("h3llo" to KIND_TYPED, "hello macro" to 7)
+        `when`(bridge.shouldAutoCorrect(any(), any(), any())).thenReturn(true)
+        val words = run("h3llo", autoCorrectEnabled = false, typingCorrections = true)
+        assertTrue(words.mWillAutoCorrect)
+        assertEquals("hello macro", words.getWord(1))
+        assertEquals("hello", words.getWord(2))
+    }
+
+    @Test
+    fun rejectAnAddressOrIdentifierRestartedAfterPunctuation() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        for (before in listOf("https://", "foo@", "user_", "#", "test.", "foo-")) {
+            assertEquals(before, null, TypingSlipSuggestions.find(context, "h3llo", Locale.US, null, before))
+        }
+    }
+
+    @Test
+    fun digitSuggestionDoesNotNeedNativeResultsOrDuplicateThem() {
+        engineReturns()
+        assertEquals("hello", run("h3llo", typingCorrections = true).getWord(1))
+        engineReturns("h3llo" to KIND_TYPED, "Hello" to KIND_CORRECTION)
+        val words = run("h3llo", typingCorrections = true)
+        assertEquals(2, words.size())
+        assertEquals("hello", words.getWord(1))
+        assertEquals("h3llo", words.getWordInfo(1).replacementSource)
+    }
+
+    @Test
     fun exactHyphenMovesIntoTheVisibleListWithoutEnablingAutocorrect() {
         engineReturns("чтото" to KIND_TYPED, "что-то" to KIND_CORRECTION, "Что-то" to KIND_CORRECTION,
             locale = Locale.forLanguageTag("ru"))
         for (autoCorrectEnabled in listOf(false, true)) {
-            val words = run("чтото", autoCorrectEnabled, hyphenSuggestions = true)
+            val words = run("чтото", autoCorrectEnabled, typingCorrections = true)
             assertFalse(words.mWillAutoCorrect)
             assertEquals("чтото", words.getWord(0))
             assertEquals("что-то", words.getWord(1))
@@ -129,7 +203,7 @@ class SuggestionEngineTypedWordGuardTest {
     @Test
     fun hyphenCandidateCanFillAnEmptyResultAndLeavesOtherModesAlone() {
         engineReturns(locale = Locale.forLanguageTag("ru"))
-        val words = run("Изза", false, hyphenSuggestions = true)
+        val words = run("Изза", false, typingCorrections = true)
         assertEquals("Изза", words.getWord(0))
         assertEquals("Из-за", words.getWord(1))
         assertFalse(words.mWillAutoCorrect)
@@ -137,7 +211,7 @@ class SuggestionEngineTypedWordGuardTest {
             assertFalse((0 until excluded.size()).any { excluded.getWord(it).equals("из-за", true) })
         }
         engineReturns(locale = Locale.US)
-        val nonRussian = run("Изза", false, hyphenSuggestions = true)
+        val nonRussian = run("Изза", false, typingCorrections = true)
         assertFalse((0 until nonRussian.size()).any { nonRussian.getWord(it).equals("из-за", true) })
     }
 
@@ -145,7 +219,7 @@ class SuggestionEngineTypedWordGuardTest {
     fun personalWordsStayAsTypedEvenWhenTheDictionarySuggestsAHyphen() {
         engineReturns("Изза" to KIND_TYPED, "из-за" to KIND_CORRECTION, locale = Locale.forLanguageTag("ru"))
         engine.setPersonalWordLookupForTest { it == "изза" }
-        val personal = run("Изза", false, hyphenSuggestions = true)
+        val personal = run("Изза", false, typingCorrections = true)
         assertFalse((0 until personal.size()).any { personal.getWord(it).equals("из-за", true) })
 
     }
@@ -154,7 +228,7 @@ class SuggestionEngineTypedWordGuardTest {
     fun aTypedWordAcceptedByXt9CanStillGetAReviewedHyphenSuggestion() {
         engineReturns("чтото" to KIND_TYPED, locale = Locale.forLanguageTag("ru"))
         dictionaryKnows("чтото")
-        val words = run("чтото", hyphenSuggestions = true)
+        val words = run("чтото", typingCorrections = true)
         assertEquals("что-то", words.getWord(1))
         assertFalse(words.mWillAutoCorrect)
     }
@@ -167,7 +241,7 @@ class SuggestionEngineTypedWordGuardTest {
             candidates.add(1, SuggestedWords.SuggestedWordInfo("макрос", 100, 7, null, -1, -1, null))
             true
         }
-        val words = run("чтото", false, hyphenSuggestions = true)
+        val words = run("чтото", false, typingCorrections = true)
         assertTrue(words.mWillAutoCorrect)
         assertEquals("макрос", words.getWord(1))
         assertEquals("что-то", words.getWord(2))

@@ -103,9 +103,10 @@ public class SuggestedWords {
     public static class SuggestedWordInfo {
 
         static final int FLAG_MANUAL_HYPHEN = 1 << 8;
+        static final int FLAG_TYPING_SLIP = 1 << 9;
 
         public final String word;
-        /** Exact two-token editor text to replace on a manual pick, when present. */
+        /** Exact editor text to replace on a manual pick, when present. */
         public final String replacementSource;
 
         public final CompletionInfo completionInfo;
@@ -161,6 +162,10 @@ public class SuggestedWords {
 
         public boolean isKind(int kind) {
             return getKind() == kind;
+        }
+
+        public boolean isTypingSlip() {
+            return (kindAndFlags & FLAG_TYPING_SLIP) != 0;
         }
 
         public boolean isManualHyphenCorrection() {

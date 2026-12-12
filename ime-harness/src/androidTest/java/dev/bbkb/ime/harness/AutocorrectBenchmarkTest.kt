@@ -388,10 +388,16 @@ class AutocorrectBenchmarkTest {
     }
 
     @Test
-    fun russianHyphenSuggestions() {
+    fun russianHyphenSuggestions() = manualCorrectionPicks(typingSlips = false)
+
+    /** Run with -e typingPlacement strip|classic|both, using a RU or EN layout with the number row. */
+    @Test
+    fun typingSlipSuggestions() = manualCorrectionPicks(typingSlips = true)
+
+    private fun manualCorrectionPicks(typingSlips: Boolean) {
         instrumentation = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()
-        val placement = args.getString("hyphenPlacement")
+        val placement = args.getString(if (typingSlips) "typingPlacement" else "hyphenPlacement")
         assumeTrue("requires a configured suggestion placement", placement in listOf("strip", "classic", "both", "none"))
         val baseline = args.getString("hyphenBaseline") == "true"
         val field = args.getString("hyphenField") ?: "prose"
@@ -437,9 +443,9 @@ class AutocorrectBenchmarkTest {
                 val pick = nodesFor(":id/flick_suggestion_view").single { it.text.toString().equals(expected, true) }
                 val bounds = Rect().also(pick::getBoundsInScreen)
                 val x = bounds.centerX()
-                if (args.getString("hyphenAboveSpace") == "true") {
+                if (args.getString(if (typingSlips) "typingAboveSpace" else "hyphenAboveSpace") == "true") {
                     tap(x, bounds.centerY())
-                } else if (args.getString("hyphenLettersOnly") == "true") {
+                } else if (typingSlips || args.getString("hyphenLettersOnly") == "true") {
                     // Start on the anchor key. Keep the stroke within that key so a drag
                     // across letters is not sent as text.
                     val anchorTop = bounds.centerY() + bounds.height() / 20
@@ -454,6 +460,39 @@ class AutocorrectBenchmarkTest {
                     val start = minOf(frame.bottom - 10, end + frame.height() / 5)
                     swipePath(listOf(x to start, x to end), 5, 12)
                 }
+            }
+            if (typingSlips) {
+                // Real key taps, not adb text injection: the number row must continue composing.
+                val russian = keys.any { it.contentDescription?.toString()?.equals("п", true) == true }
+                val cases = if (russian) listOf("какдела" to "как дела", "прив5т" to "привет")
+                    else listOf("helloworld" to "hello world", "h3llo" to "hello")
+                val frame = Rect().also(requireNotNull(findById(imeRoot(), ":id/keyboard_frame"))::getBoundsInScreen)
+                for ((typed, expected) in cases) {
+                    scenario.onActivity {
+                        editor.setText(" tail.")
+                        editor.setSelection(0)
+                    }
+                    SystemClock.sleep(350)
+                    type(typed, "$typed tail.")
+                    // The emulator may still be loading the cold dictionaries on its engine thread.
+                    val view = if (placement == "classic") ":id/flick_suggestion_view" else ":id/suggestion_recycler"
+                    val deadline = SystemClock.uptimeMillis() + 12000
+                    while (nodesFor(view).none { it.text.toString().equals(expected, true) }
+                        && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(120)
+                    if (placement == "classic") {
+                        pickClassic(expected, frame)
+                    } else {
+                        val nodes = nodesFor(":id/suggestion_recycler")
+                        val node = requireNotNull(nodes.singleOrNull { it.text.toString().equals(expected, true) }) {
+                            "$typed: " + nodes.map { it.text }
+                        }
+                        val bounds = Rect().also(node::getBoundsInScreen)
+                        tap(bounds.centerX(), bounds.centerY())
+                    }
+                    SystemClock.sleep(320)
+                    assertEquals("$expected tail.", editorText().lowercase())
+                }
+                return
             }
             if (args.getString("hyphenPhrases") == "true") {
                 val frame = Rect().also(requireNotNull(findById(imeRoot(), ":id/keyboard_frame"))::getBoundsInScreen)

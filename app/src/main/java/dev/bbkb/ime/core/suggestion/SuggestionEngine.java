@@ -147,9 +147,10 @@ public final class SuggestionEngine {
         final String composingText = composingTracker.text;
         final boolean bilingual = bilingualSuggestionsEnabled(context);
         final Locale dictionaryLocale = mDictionaryLoader.getLocale();
-        final boolean allowHyphen = !mBlockAutoCorrect && stripSettings != null
-                && stripSettings.allowRussianHyphenSuggestions && composingTracker.isComposing
-                && !composingTracker.isGestureInput && !composingTracker.hasInputMethodConverter
+        final boolean allowTypingCorrections = !mBlockAutoCorrect && stripSettings != null
+                && stripSettings.allowTypingCorrections && composingTracker.isComposing
+                && !composingTracker.isGestureInput && !composingTracker.hasInputMethodConverter;
+        final boolean allowHyphen = allowTypingCorrections
                 && dictionaryLocale != null && "ru".equals(dictionaryLocale.getLanguage());
         final String singleHyphen = allowHyphen ? RussianHyphenSuggestions.forTypedWord(composingText) : null;
         final RussianHyphenSuggestions.Match hyphenated = singleHyphen != null
@@ -160,9 +161,19 @@ public final class SuggestionEngine {
         final boolean typedWordIsValid = autoCorrectEnabled
                 && composingTracker.isComposing && composingText.length() > 1
                 && mDictionaryLoader.isWordValid(composingText, true);
-        final boolean offerHyphenated = hyphenated != null
-                && !mIsPersonalWord.test(composingText)
-                && !mIsPersonalWord.test(composingText.toLowerCase(Locale.ROOT));
+        final String slip = allowTypingCorrections && hyphenated == null
+                && (!typedWordIsValid || composingTracker.hasDigits)
+                && !composingTracker.looksLikeURL() && !composingTracker.looksLikeEmail()
+                ? TypingSlipSuggestions.find(context, composingText, dictionaryLocale, proximityGrid,
+                        prevWordsInfo == null ? null : prevWordsInfo.getContextBefore())
+                : null;
+        final boolean personal = (hyphenated != null || slip != null)
+                && (mIsPersonalWord.test(composingText)
+                || mIsPersonalWord.test(composingText.toLowerCase(Locale.ROOT)));
+        // With auto-correct off, check the dictionary only for an actual proposed split.
+        final boolean offerSlip = slip != null && !personal && (autoCorrectEnabled
+                || composingTracker.hasDigits || !mDictionaryLoader.isWordValid(composingText, true));
+        final boolean offerHyphenated = hyphenated != null && !personal;
         SuggestionResult perfLogger = this.mDictionaryLoader.generateSuggestions(composingTracker, prevWordsInfo, proximityGrid, stripSettings, 0);
         dropLearnedOnlyWords(perfLogger.getSuggestions(), composingText, perfLogger.locale);
         if (!this.mBlockAutoCorrect) {
@@ -255,6 +266,8 @@ public final class SuggestionEngine {
         }
         if (hyphenated != null) {
             RussianHyphenSuggestions.merge(suggestions, hyphenated, offerHyphenated, willAutoCorrect);
+        } else if (offerSlip) {
+            TypingSlipSuggestions.merge(suggestions, composingText, slip, willAutoCorrect);
         }
         EmojibaseStripSuggestion.apply(context, suggestions, composingText, emojiContext(composingTracker, prevWordsInfo), perfLogger.locale);
 

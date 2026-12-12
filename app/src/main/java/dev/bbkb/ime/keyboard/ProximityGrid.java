@@ -72,6 +72,21 @@ public class ProximityGrid {
         buildGrid();
     }
 
+    /** Number-row near miss on the actual layout, including shifted and localized keys. */
+    public boolean isBelowDigit(int digit, int letter) {
+        Key number = null;
+        Key candidate = null;
+        for (Key key : mKeys) {
+            if (key.getCode() == digit) number = key;
+            if (Character.toLowerCase(key.getCode()) == letter) candidate = key;
+        }
+        if (number == null || candidate == null) return false;
+        int dx = number.getX() + number.getWidth() / 2 - candidate.getX() - candidate.getWidth() / 2;
+        int dy = candidate.getY() + candidate.getHeight() / 2 - number.getY() - number.getHeight() / 2;
+        return dy > 0 && dy <= number.getHeight() + candidate.getHeight() / 2
+                && Math.abs(dx) <= Math.max(number.getWidth(), candidate.getWidth());
+    }
+
     public void buildGrid() {
         int size = this.mKeys.size();
         int length = this.mGridNeighbors.length;

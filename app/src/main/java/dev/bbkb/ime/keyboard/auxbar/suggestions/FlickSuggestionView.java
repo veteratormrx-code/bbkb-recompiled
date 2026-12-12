@@ -672,7 +672,8 @@ public final class FlickSuggestionView extends RelativeLayout {
                     && placeOnKey(keyM6607c, i13, z4, strMo4284a, string, i13 == i);
             if (placed) {
                 arrayList.add(i4);
-            } else if (suggestedWords.getWordInfo(i13).isManualHyphenCorrection()) {
+            } else if (suggestedWords.getWordInfo(i13).isManualHyphenCorrection()
+                    || suggestedWords.getWordInfo(i13).isTypingSlip()) {
                 // The default anchor can overlap the typed word near Space. When the strip
                 // above Space is off, try another letter of this exact correction.
                 for (int letter : iArrM5278b2) {

@@ -8,7 +8,7 @@ public class SuggestionStripSettings {
     public final boolean isVisible;
 
     public final boolean isEnabledInCurrentInputField;
-    public final boolean allowRussianHyphenSuggestions;
+    public final boolean allowTypingCorrections;
 
     public final int[] suggestionCounts;
 
@@ -22,10 +22,10 @@ public class SuggestionStripSettings {
     }
 
     public SuggestionStripSettings(boolean isVisible, int[] suggestionCounts,
-            boolean isEnabledInCurrentInputField, boolean allowRussianHyphenSuggestions) {
+            boolean isEnabledInCurrentInputField, boolean allowTypingCorrections) {
         this.isVisible = isVisible;
         this.suggestionCounts = suggestionCounts;
         this.isEnabledInCurrentInputField = isEnabledInCurrentInputField;
-        this.allowRussianHyphenSuggestions = allowRussianHyphenSuggestions;
+        this.allowTypingCorrections = allowTypingCorrections;
     }
 }

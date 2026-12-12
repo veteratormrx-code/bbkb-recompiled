@@ -96,11 +96,30 @@ object PhrasePredictions {
         return counts.entries.sortedByDescending { it.value }.take(limit).map { it.key }
     }
 
-    private data class Loaded(val phrases: Map<String, List<Choice>>, val commonWords: Map<String, List<String>>)
+    internal fun evidence(context: Context): Loaded {
+        ensureLoaded(context)
+        return checkNotNull(tables.get())
+    }
+
+    // Retain the counts already computed for starters. Looking up a split or a single
+    // letter replacement must not change the live XT9 selection list.
+    internal class Loaded(
+        val phrases: Map<String, List<Choice>>,
+        val commonWords: Map<String, List<String>>,
+        private val counts: Map<String, Int>
+    ) {
+        fun frequency(word: String): Int =
+            (counts[word] ?: 0) + (phrases[word]?.sumOf(Choice::count) ?: 0)
+
+        fun pairCount(left: String, right: String): Int =
+            (phrases[left]?.firstOrNull { it.word == right }?.count ?: 0) +
+                (phrases["$left $right"]?.sumOf(Choice::count) ?: 0)
+    }
 
     private fun load(context: Context): Loaded {
         val out = HashMap<String, List<Choice>>()
         val starters = HashMap<String, List<String>>()
+        val wordCounts = HashMap<String, Int>()
         for ((name, lang) in listOf("bbmodern/phrases-ru.idx" to "ru", "bbmodern/phrases-en.idx" to "en")) {
             val counts = HashMap<String, Int>()
             try {
@@ -125,7 +144,8 @@ object PhrasePredictions {
                 // Optional asset.
             }
             starters[lang] = topWords(counts, 8192)
+            wordCounts.putAll(counts)
         }
-        return Loaded(out, starters)
+        return Loaded(out, starters, wordCounts)
     }
 }

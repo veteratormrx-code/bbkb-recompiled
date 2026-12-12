@@ -142,8 +142,9 @@ class CommitController {
             if (matched != null || isBatchInput) {
                 mInputLogic.mIme.getDynamicLearningManager().learn(matched);
             } else {
-                // No candidate carried this word: learn it by content, which also ends it.
-                mInputLogic.mIme.getDynamicLearningManager().learnTypedWord(word);
+                // A split pick ends the engine word without teaching a phrase as a single token.
+                boolean phrase = request.reason == CommitRequest.Reason.PICK && word.indexOf(' ') >= 0;
+                mInputLogic.mIme.getDynamicLearningManager().learnTypedWord(phrase ? null : word);
             }
         }
         mInputLogic.mTouchHighlightTracker.clear();

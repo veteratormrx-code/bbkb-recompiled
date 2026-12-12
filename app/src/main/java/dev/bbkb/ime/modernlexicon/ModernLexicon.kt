@@ -221,6 +221,21 @@ object ModernLexicon {
         return dp[n][m].coerceAtMost(3)
     }
 
+    /** Exact matches except for the digit. Read each affected three-letter bucket at most once. */
+    internal fun digitVariants(context: Context, typed: String, digit: Int): List<BbdLexicon.Lexeme> {
+        val lexicon = load(context, COMMON_PACK) ?: return emptyList()
+        val queries = if (digit >= 3) listOf(typed.take(3)) else
+            neighbors.keys.map { typed.replaceRange(digit, digit + 1, it.toString()) }
+        return try {
+            queries.flatMap { lexicon.lookup(it, Int.MAX_VALUE) }.filter {
+                it.word.length == typed.length && it.word.regionMatches(0, typed, 0, digit) &&
+                    it.word.regionMatches(digit + 1, typed, digit + 1, typed.length - digit - 1)
+            }
+        } catch (ignored: java.io.IOException) {
+            emptyList()
+        }
+    }
+
     private fun load(context: Context, asset: String): BbdLexicon? {
         cache[asset]?.let { return it }
         return try {

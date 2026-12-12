@@ -443,7 +443,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
                 this.mIme.suggestionUpdater.requestDelayed(SuggestionUpdater.Reason.AFTER_CURSOR_MOVE);
                 return c0920g2;
             }
-            // Alternatives for the last token do not describe the newly joined word.
+            // Alternatives for the old token do not describe the replacement.
             this.mCurrentSuggestions = SuggestedWords.EMPTY;
         }
         if (suggestedWordInfo.isKind(6)) {
@@ -2100,7 +2100,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         }
         this.mSuggestionEngine.getSuggestedWords(context, composing, snapshot.prevWordsInfo, proximityGrid,
                 new SuggestionStripSettings(settingsValues.blockPotentiallyOffensiveWords,
-                        settingsValues.additionalFeaturesSettings, snapshot.fromWorkProfile, snapshot.allowHyphenSuggestions),
+                        settingsValues.additionalFeaturesSettings, snapshot.fromWorkProfile, snapshot.allowTypingCorrections),
                 settingsValues.isAutoCorrectionEnabledPerUserSettings, inputStyle, suggestionCallback);
     }
 
@@ -2113,7 +2113,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         final PrevWordsInfo prevWordsInfo;
         final int shiftState;
         final boolean fromWorkProfile;
-        final boolean allowHyphenSuggestions;
+        final boolean allowTypingCorrections;
         /** The current keyboard's grid, read on the main thread; null when no keyboard is up. */
         final ProximityGrid proximityGrid;
         /** The composing state the request is for; never null. */
@@ -2132,13 +2132,13 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         }
 
         RequestContext(PrevWordsInfo prevWordsInfo, int shiftState, boolean fromWorkProfile,
-                ProximityGrid proximityGrid, ComposingSnapshot composing, boolean allowHyphenSuggestions) {
+                ProximityGrid proximityGrid, ComposingSnapshot composing, boolean allowTypingCorrections) {
             this.prevWordsInfo = prevWordsInfo;
             this.shiftState = shiftState;
             this.fromWorkProfile = fromWorkProfile;
             this.proximityGrid = proximityGrid;
             this.composing = composing != null ? composing : ComposingSnapshot.EMPTY;
-            this.allowHyphenSuggestions = allowHyphenSuggestions;
+            this.allowTypingCorrections = allowTypingCorrections;
         }
     }
 
@@ -2172,7 +2172,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         // here on the main thread so the engine thread never touches the tracker.
         this.mComposingTracker.setShiftStateIfNotComposing(shiftState);
         EditorCapabilities editor = settings.editorCapabilities;
-        boolean allowHyphenSuggestions = settings.isPredictionsEnabled && editor != null
+        boolean allowTypingCorrections = settings.isPredictionsEnabled && editor != null
                 && editor.shouldShowSuggestions && editor.normalVariation && !editor.isPassword
                 && !editor.dictionarySearch && !editor.uriQuery && !editor.savedEmailSuggestions
                 && !editor.hasAppSpecifiedCompletions && !editor.noPersonalizedLearning
@@ -2184,7 +2184,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
                 binding != null && ProfileDetector.isInputFromWorkProfile(binding),
                 keyboard != null ? keyboard.getProximityGrid() : null,
                 ComposingSnapshot.of(this.mComposingTracker),
-                allowHyphenSuggestions);
+                allowTypingCorrections);
     }
 
     /** Every producer reaches the worker through {@code sendToWorkerThread}: the one place to snapshot on the main thread. */
