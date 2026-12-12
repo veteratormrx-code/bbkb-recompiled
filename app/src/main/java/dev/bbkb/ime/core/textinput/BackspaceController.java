@@ -146,7 +146,9 @@ class BackspaceController {
             tht.clear();
             ct.clearAll();
             mInputLogic.clearComposingText(true);
-            if (composingWord.length() > 0) {
+            // At the very start of a reopened word the entire region is to the right.
+            // Leave it intact and use the ordinary backward word deletion below.
+            if (beforeLen > 0) {
                 ric.deleteSurroundingText(beforeLen, Math.max(0, afterLen));
                 return true;
             }

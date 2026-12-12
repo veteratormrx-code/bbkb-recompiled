@@ -181,6 +181,61 @@ class SwipeDeleteScenariosTest {
         assertEquals("a word |", editorState())
     }
 
+    /** Recorrection after moving the cursor can underline a word entirely to its right. */
+    private fun reopenAt(prefix: String, word: String, offset: Int = 0) {
+        h.startSession(prefix + word, prefix.length + offset)
+        h.seedComposing(word)
+        h.inputLogic.mComposingTracker.setComposingCursorPosition(word.codePointCount(0, offset))
+        h.inputLogic.mRichInputConnection.setComposingRegion(prefix.length, prefix.length + word.length)
+        h.editor.dropPendingSelectionEvents()
+    }
+
+    @Test
+    fun swipeDelete_atStartOfReopenedWord_deletesOnlyToTheLeftEvenOnRepeat() {
+        reopenAt("один два ", "три")
+        assertEquals("один два |три", editorState())
+        assertTrue(swipeDelete())
+        assertEquals("один |три", editorState())
+        assertFalse(h.editor.hasComposingRegion())
+        assertFalse(h.inputLogic.mComposingTracker.isComposing)
+        assertTrue(swipeDelete())
+        assertEquals("|три", editorState())
+        assertFalse(swipeDelete())
+        assertEquals("|три", editorState())
+    }
+
+    @Test
+    fun swipeDelete_atStartOfReopenedWord_respectsWhitespaceAndNewlines() {
+        reopenAt("one two   ", "three")
+        assertTrue(swipeDelete())
+        assertEquals("one |three", editorState())
+        reopenAt("one two\n", "three")
+        assertTrue(swipeDelete())
+        assertEquals("one two|three", editorState())
+    }
+
+    @Test
+    fun swipeDelete_atStartOfFieldWithReopenedWord_deletesNothing() {
+        reopenAt("", "first")
+        assertFalse(swipeDelete())
+        assertEquals("|first", editorState())
+    }
+
+    @Test
+    fun swipeDelete_keepsTheRightWordIncludingCombiningAndSupplementaryCharacters() {
+        val right = "cafe\u0301\uD83D\uDE42"
+        reopenAt("one two ", right)
+        assertTrue(swipeDelete())
+        assertEquals("one |$right", editorState())
+    }
+
+    @Test
+    fun swipeDelete_insideReopenedWord_stillDeletesThatWordAsAUnit() {
+        reopenAt("один два ", "три", offset = 1)
+        assertTrue(swipeDelete())
+        assertEquals("один два |", editorState())
+    }
+
     @Test
     fun swipeDelete_atTheStartOfTheField_deletesNothing() {
         h.startSession("", 0)

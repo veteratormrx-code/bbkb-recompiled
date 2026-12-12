@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -226,6 +227,95 @@ class AutocorrectBenchmarkTest {
                 event.recycle()
             }
             SystemClock.sleep(stepMs)
+        }
+    }
+
+    /** -e swipeDeleteField search|plain|multiline. Use the RU layout with suggestions on. */
+    @Test
+    fun swipeDeleteAtWordBoundary() {
+        instrumentation = InstrumentationRegistry.getInstrumentation()
+        val field = InstrumentationRegistry.getArguments().getString("swipeDeleteField")
+        assumeTrue("requires a configured test field", field in listOf("search", "plain", "multiline"))
+        instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        ActivityScenario.launch(HarnessActivity::class.java).use { scenario ->
+            scenarioRef = scenario
+            scenario.onActivity { activity ->
+                editor = activity.findViewById<View>(android.R.id.content).findViewWithTag<EditText>(field)
+                editor.requestFocus()
+                editor.requestRectangleOnScreen(Rect(0, 0, editor.width, editor.height), true)
+                activity.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+            SystemClock.sleep(1200)
+            focusEditorByTap()
+            val row = Rect()
+            imeNodes().first { it.contentDescription?.toString()?.equals("м", true) == true }
+                .getBoundsInScreen(row)
+            val width = instrumentation.targetContext.resources.displayMetrics.widthPixels
+            val failures = mutableListOf<String>()
+            fun state(): String {
+                var value = ""
+                scenario.onActivity {
+                    assertEquals("selection should collapse", editor.selectionStart, editor.selectionEnd)
+                    value = StringBuilder(editor.text).insert(editor.selectionStart, '|').toString()
+                }
+                return value
+            }
+            fun check(marked: String, expected: String, repeat: String? = null, selected: Int = 0) {
+                val text = marked.replace("|", "")
+                val cursor = marked.indexOf('|')
+                scenario.onActivity { activity ->
+                    editor.setText(text)
+                    editor.setSelection(text.length)
+                    activity.getSystemService(InputMethodManager::class.java).restartInput(editor)
+                }
+                SystemClock.sleep(520)
+                if (repeat != null) {
+                    // Move through the middle of the last word before placing the caret at its start.
+                    scenario.onActivity { editor.setSelection(cursor + 1) }
+                    SystemClock.sleep(480)
+                }
+                scenario.onActivity { editor.setSelection(cursor, cursor + selected) }
+                SystemClock.sleep(630)
+                var spanStart = -1
+                var spanEnd = -1
+                scenario.onActivity {
+                    assertEquals(text, editor.text.toString())
+                    assertEquals(cursor, editor.selectionStart)
+                    assertEquals(cursor + selected, editor.selectionEnd)
+                    spanStart = BaseInputConnection.getComposingSpanStart(editor.text)
+                    spanEnd = BaseInputConnection.getComposingSpanEnd(editor.text)
+                }
+                if (repeat != null) {
+                    assertEquals("must reopen the word on the right", cursor, spanStart)
+                    assertEquals(text.length, spanEnd)
+                }
+                fun erase(): String {
+                    swipe(width * 94 / 100, width / 2, row.centerY())
+                    SystemClock.sleep(520)
+                    return state()
+                }
+                val first = erase()
+                val second = if (repeat == null) null else erase()
+                val detail = "$field $marked ($spanStart..$spanEnd; selected=$selected) -> $first / $second"
+                android.util.Log.i("SwipeBoundary", detail)
+                if (first != expected || second != repeat) failures += "$detail, wanted $expected / $repeat"
+            }
+            check("один два |три", "один |три", "|три")
+            check("Привет привет |привет", "Привет |привет", "|привет")
+            check("один два |три\u0301🙂", "один |три\u0301🙂")
+            check("один два| три", "один | три")
+            check("один два т|ри", "один два |")
+            check("один два три|", "один два |")
+            check("|один два три", "|один два три")
+            check("один два  | три", "один | три")
+            check("один |два три", "один |три", selected = 4)
+            if (field == "multiline") {
+                check("один два\n|три", "один два|три")
+            }
+            assertTrue(failures.joinToString("\n"), failures.isEmpty())
         }
     }
 
