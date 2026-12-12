@@ -104,7 +104,8 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
 
     private CommitController mCommitController;
 
-    SmartPunctuationAnalyzer mSmartPunctuationAnalyzer;
+    final SmartPunctuationAnalyzer mSmartPunctuationAnalyzer = new SmartPunctuationAnalyzer();
+    private boolean mPickPunctuationOnly = true;
 
     boolean mHasModifiedEvent;
 
@@ -204,7 +205,6 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         this.mSuggestionRequestQueue = new ContextCapturingRequestQueue(blackBerryIME);
         this.mSuggestionEngine = new SuggestionEngine(dictionaryLoader);
         this.mDictionaryLoader = dictionaryLoader;
-        this.mSmartPunctuationAnalyzer = null;
         this.mHasModifiedEvent = false;
         this.mLastCommitFromVoice = false;
         this.mSuggestionCoordinator = new SuggestionCoordinator(this);
@@ -233,7 +233,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         this.mCommitType = 0;
         this.mCurrentSuggestions = SuggestedWords.EMPTY;
         this.mRichInputConnection.recalibrateCursorPosition();
-        resetSpaceTimestamp();
+        resetPunctuationState(false);
         SuggestionRequestQueue c0675b = SuggestionRequestQueue.DISABLED_INSTANCE;
         SuggestionRequestQueue c0675b2 = this.mSuggestionRequestQueue;
         if (c0675b == c0675b2) {
@@ -243,8 +243,6 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         }
         this.mRichInputConnection.requestCursorUpdates(true, true);
         this.mMoreKeysController.reset();
-        this.mSmartPunctuationAnalyzer = new SmartPunctuationAnalyzer();
-        this.mHasModifiedEvent = false;
         // A new session invalidates anything posted against the old one.
         this.mMainHandler.removeCallbacksAndMessages(null);
         this.mSessionGeneration++;
@@ -252,9 +250,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         NuanceSDKManager.consumeGesturePending();
         // Consume-later flags must not outlive the session and perturb the first interaction
         // in the next field.
-        this.mSuggestionEngine.setBlockAutoCorrect(false);
         this.mShouldAppendSpace = false;
-        this.mJustCommitted = false;
         this.mWasAtOrDot = false;
         // Ids leak when a key-up is delivered elsewhere; a stale one defeats the untracked-repeat guard.
         this.mTrackedKeyEvents.clear();
@@ -275,6 +271,16 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
      */
     public void commitComposingOrReset(SettingsValues settingsValues) {
         mCommitController.commitComposingOrReset(settingsValues);
+    }
+
+    /** A hardware-keyboard session skips resetInputState, even for taps on the screen. */
+    void resetPunctuationState(boolean picksOnly) {
+        resetSpaceTimestamp();
+        mPickPunctuationOnly = picksOnly;
+        mHasModifiedEvent = false;
+        mJustCommitted = false;
+        mSmartPunctuationAnalyzer.clearDumbMode();
+        mSuggestionEngine.setBlockAutoCorrect(false);
     }
 
     /** Drops pending composing text uncommitted, invalidates the connection and cancels suggestion requests. */
@@ -446,6 +452,9 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             // Alternatives for the old token do not describe the replacement.
             this.mCurrentSuggestions = SuggestedWords.EMPTY;
         }
+        // A completion, a space already in the field, or a pick with no separator must
+        // never inherit the previous pick's permission to move a space.
+        this.mHasModifiedEvent = false;
         if (suggestedWordInfo.isKind(6)) {
             this.mCurrentSuggestions = SuggestedWords.EMPTY;
             this.mSuggestionStripListener.setNeutralSuggestionStrip();
@@ -456,8 +465,9 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             return c0920g2;
         }
 
-        if (EditorCapabilities.isDictionarySearchField(getCurrentEditorInfo()) || isEmailVariationField()) {
-            // A picked word replaces the active token and leaves the rest of the field alone.
+        if (isEmailVariationField() || (!settingsValues.isSearchPickSpaceEnabled
+                && EditorCapabilities.isDictionarySearchField(getCurrentEditorInfo()))) {
+            // Opting out changes only the separator on an explicit pick, not search predictions.
             strMo4204c = "";
         } else if (this.mDictionaryLoader.isDictionaryReady()) {
             strMo4204c = this.mDictionaryLoader.getMainDictionary().getWordSeparator(this.mRichInputConnection.getTextContextBefore() + strM4471b);
@@ -679,26 +689,29 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
             } else if (processedEvent.isFunctionalKeyEvent()) {
                 handleFunctionalKeyEvent(processedEvent, settingsValues, c0920g, currentKeyboardScriptId);
             } else {
-                SmartPunctuationAnalyzer smartPunctuation = this.mSmartPunctuationAnalyzer;
-                if (smartPunctuation != null) {
-                    if (smartPunctuation.isDumbMode() && processedEvent.mCodePoint == 32) {
-                        this.mSmartPunctuationAnalyzer.clearDumbMode();
-                        this.mSuggestionEngine.setBlockAutoCorrect(false);
-                    }
+                if (mSmartPunctuationAnalyzer.isDumbMode() && processedEvent.mCodePoint == ' ') {
+                    mSmartPunctuationAnalyzer.clearDumbMode();
+                    mSuggestionEngine.setBlockAutoCorrect(false);
+                }
 
-                    if (isGestureEnabled() && !hasModifiedEvent) {
-                        SmartPunctuationAnalyzer.Result punctuationResult = processGestureRecognition(processedEvent, c0920g);
-                        hasProcessedGesture = punctuationResult.appendAutoSpace;
-                        InputEvent modifiedEvent = punctuationResult.event;
+                if (!hasModifiedEvent && shouldAnalyzePunctuation(processedEvent, settingsValues)) {
+                    SmartPunctuationAnalyzer.Result punctuationResult = processGestureRecognition(processedEvent, c0920g);
+                    hasProcessedGesture = punctuationResult.appendAutoSpace;
+                    InputEvent modifiedEvent = punctuationResult.event;
 
-                        if (punctuationResult.eventsPrepended && !LocaleUtils.isCurrentSubtypeJapanese()) {
-                            // Re-run the loop on the rewritten event chain.
-                            c0920g.setInputSource(InputSource.INTERNAL);
-                            processedEvent = modifiedEvent;
-                            hasModifiedEvent = true;
-                            shouldContinueProcessing = true;
-                            continue;
+                    if (punctuationResult.eventsPrepended && !LocaleUtils.isCurrentSubtypeJapanese()) {
+                        // This synthetic backspace means "remove the automatic space", not
+                        // Shift+Delete (which would eat the first letter after the caret).
+                        if (punctuationResult.backspaceInjected && mHasModifiedEvent) {
+                            mRichInputConnection.deleteTrailingSpace();
+                            modifiedEvent = modifiedEvent.mNextEvent;
                         }
+                        // Re-run the loop on the rewritten event chain.
+                        c0920g.setInputSource(InputSource.INTERNAL);
+                        processedEvent = modifiedEvent;
+                        hasModifiedEvent = true;
+                        shouldContinueProcessing = true;
+                        continue;
                     }
                 }
 
@@ -710,7 +723,8 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         }
 
         if (c0920g.isKeyHandled()) {
-            this.mHasModifiedEvent = (c0920g.wasAutoCorrectApplied() && isSpaceKey) || hasProcessedGesture;
+            this.mHasModifiedEvent = hasProcessedGesture
+                    || (!mPickPunctuationOnly && c0920g.wasAutoCorrectApplied() && isSpaceKey);
         }
 
         if (!c0920g.wasAutoCorrectApplied() && c0914a2.mKeyCode != -1 && c0914a2.mKeyCode != -2 && c0914a2.mKeyCode != -3 && !isWordSeparator(c0920g.settingsValues, i2) && (this.mComposingTracker.isComposing() || c0914a2.mKeyCode != -5)) {
@@ -1023,6 +1037,7 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
 
     public boolean pasteText(CharSequence charSequence) {
         if (charSequence == null) return false;
+        this.mHasModifiedEvent = false;
         this.mRichInputConnection.beginBatchEdit();
         final boolean committed;
         try {
@@ -2314,6 +2329,20 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
         return (inputEventContext.symbolPageOrder != 5 || event.isFunctionalKeyEvent() || !Character.isLetter(event.mCodePoint) || (iM5460a = toUpperCaseCodePointWithGreek(event.mCodePoint, true, inputEventContext.settingsValues.locale, true)) == -21) ? event : InputEvent.createKeyPress(iM5460a, event.mKeyCode, event.mX, event.mY, event.getTimestamp(), event.isKeyRepeat());
     }
 
+    private boolean shouldAnalyzePunctuation(InputEvent event, SettingsValues settings) {
+        // Hardware sessions normally leave keystrokes alone. The exception is punctuation
+        // after an automatic space, even if the pick and the mark came from the touch screen.
+        boolean moveSpace = mHasModifiedEvent && settings.isUsuallyFollowedBySpace(event.mCodePoint);
+        if ((mPickPunctuationOnly && !moveSpace) || mRichInputConnection.hasSelection() || !isGestureEnabled()) {
+            return false;
+        }
+        // Search apps may rewrite the query without a cursor update. Never delete an app's
+        // replacement character on the strength of the keyboard's cached space alone.
+        return !moveSpace || (!mComposingTracker.isComposing()
+                && mRichInputConnection.getCodePointBeforeCursor() == ' '
+                && mRichInputConnection.editorHasTextAroundCursor(" ", ""));
+    }
+
     private boolean isGestureEnabled() {
         EditorInfo editorInfoM4500g = getCurrentEditorInfo();
         if (editorInfoM4500g == null) {
@@ -2354,6 +2383,8 @@ public final class InputLogic implements NuanceSDK.AutoCommitCallback {
 
     /** Drops composing and touch-event text uncommitted, finishes the region and neutralises the strip. */
     public void cancelComposingAndTouchEvent() {
+        // The cursor controller can move the caret without an external selection callback.
+        mHasModifiedEvent = false;
         boolean zM4354g = this.mComposingTracker.isComposing();
         boolean zM4834a = this.mTouchHighlightTracker.isHighlightActive();
         if (zM4354g) {

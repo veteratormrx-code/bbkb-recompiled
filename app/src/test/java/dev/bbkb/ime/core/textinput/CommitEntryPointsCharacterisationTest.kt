@@ -2,6 +2,7 @@ package dev.bbkb.ime.core.textinput
 
 import dev.bbkb.ime.core.device.state.PhysicalKeyboardStateTracker
 import dev.bbkb.ime.core.engine.Dictionary
+import dev.bbkb.ime.core.keyevent.InputEvent
 import dev.bbkb.ime.core.keyevent.InputSource
 import dev.bbkb.ime.core.locale.SubtypeManager
 import dev.bbkb.ime.core.SymbolPageProvider
@@ -431,6 +432,168 @@ class CommitEntryPointsCharacterisationTest {
 
         assertEquals("hello ", h.editor.text)
         assertEquals("""commitText("hello",1) commitText(" ",1)""", log())
+    }
+
+    private fun pickSettings(
+        searchSpace: Boolean,
+        type: Int = InputType.TYPE_CLASS_TEXT,
+        action: Int = EditorInfo.IME_ACTION_SEARCH,
+    ): SettingsValues {
+        val info = EditorInfo().apply { inputType = type; imeOptions = action }
+        `when`(h.ime.currentInputEditorInfo).thenReturn(info)
+        return h.settingsWith(
+            "editorCapabilities" to EditorCapabilities(info, false, "dev.bbkb.ime.debug", Locale.US, false),
+            "isSearchPickSpaceEnabled" to searchSpace,
+        )
+    }
+
+    private fun pick(sv: SettingsValues, word: String) {
+        val words = suggestions(word)
+        h.inputLogic.mCurrentSuggestions = words
+        h.inputLogic.handleManualPick(
+            sv, words.getWordInfo(0), symbolPages(), 0, h.uiHandler, InputSource.SOFTWARE,
+        )
+    }
+
+    private fun typeKey(sv: SettingsValues, key: Char, shifted: Boolean = false) {
+        val page = symbolPages()
+        `when`(page.isManualShiftAndShiftPressing()).thenReturn(shifted)
+        h.inputLogic.processInputEvent(
+            sv, InputEvent.createTouchEvent(key.code, 100, 100, false), page, InputSource.SOFTWARE, 0, h.uiHandler,
+        )
+    }
+
+    @Test
+    fun searchAndFilterPicksFollowTheSwitchWithoutChangingLearningOrAutocorrect() {
+        for (filter in listOf(false, true)) {
+            val type = InputType.TYPE_CLASS_TEXT or if (filter) InputType.TYPE_TEXT_VARIATION_FILTER else 0
+            val action = if (filter) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_SEARCH
+            for (on in listOf(true, false)) {
+                val sv = pickSettings(on, type, action)
+                assertTrue(sv.editorCapabilities.noAutoCorrect)
+                assertFalse(InputLogic.isLearningAllowed(h.ime.currentInputEditorInfo))
+                armComposing("при")
+                pick(sv, "привет")
+                assertEquals(if (on) "привет " else "привет", h.editor.text)
+                pick(sv, "мир")
+                assertEquals(if (on) "привет мир " else "приветмир", h.editor.text)
+                h.fourCopies().assertConsistent()
+            }
+        }
+    }
+
+    @Test
+    fun searchSpaceDoesNotDuplicateAnExistingSpaceOrChangeOrdinaryTyping() {
+        val search = pickSettings(true)
+        armComposing("hel", at = " world", cursor = 0)
+        pick(search, "hello")
+        assertEquals("hello world", h.editor.text)
+        assertEquals(6, h.editor.selStart)
+        assertFalse(h.inputLogic.mHasModifiedEvent)
+        val plain = pickSettings(false, NORMAL_FIELD, EditorInfo.IME_ACTION_SEND)
+        armComposing("прив")
+        pick(plain, "привет")
+        assertEquals("привет ", h.editor.text)
+    }
+
+    @Test
+    fun searchActionDoesNotMakeRestrictedEditorsSearchFields() {
+        for (type in listOf(
+            InputType.TYPE_CLASS_NUMBER,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE,
+        )) {
+            val info = EditorInfo().apply { inputType = type; imeOptions = EditorInfo.IME_ACTION_SEARCH }
+            assertFalse(EditorCapabilities.isDictionarySearchField(info))
+        }
+    }
+
+    @Test
+    fun punctuationMovesOnlyTheAutomaticSpaceOnBothSessionPaths() {
+        for (picksOnly in listOf(true, false)) {
+            val sv = pickSettings(true)
+            h.inputLogic.resetPunctuationState(picksOnly)
+            armComposing("прив")
+            pick(sv, "привет")
+            typeKey(sv, ',')
+            assertEquals("привет, ", h.editor.text)
+            pick(sv, "мир")
+            typeKey(sv, '!')
+            typeKey(sv, '?')
+            assertEquals("привет, мир!? ", h.editor.text)
+            h.fourCopies().assertConsistent()
+
+            armComposing("hel")
+            pick(sv, "hello")
+            typeKey(sv, '.')
+            assertEquals("hello. ", h.editor.text)
+            typeKey(sv, 'a')
+            assertEquals("hello. a", h.editor.text)
+        }
+    }
+
+    @Test
+    fun punctuationLeavesTypedSpacesAndSpacesInANewFieldAlone() {
+        val sv = pickSettings(false)
+        armComposing("hel")
+        pick(sv, "hello")
+        typeKey(sv, ' ')
+        typeKey(sv, '.')
+        assertEquals("hello .", h.editor.text)
+        armComposing("при")
+        pick(pickSettings(true), "привет")
+        h.inputLogic.resetPunctuationState(true)
+        armIdle("different ")
+        typeKey(sv, ',')
+        assertEquals("different ,", h.editor.text)
+    }
+
+    @Test
+    fun movingBackToAnEarlierSpaceDisarmsTheAutomaticSpace() {
+        val sv = pickSettings(true)
+        armComposing("hel", at = "before ")
+        pick(sv, "hello")
+        h.inputLogic.moveCursorLeft(sv, 6, false)
+        typeKey(sv, '.')
+        assertEquals("before .hello ", h.editor.text)
+        h.fourCopies().assertConsistent()
+    }
+
+    @Test
+    fun appReplacingTheSpaceWithoutMovingTheCaretDoesNotLoseACharacter() {
+        val sv = pickSettings(true)
+        armComposing("hel")
+        pick(sv, "hello")
+        h.editor.appSetText("helloX", 6, 6)
+        typeKey(sv, '.')
+        assertEquals("helloX.", h.editor.text)
+    }
+
+    @Test
+    fun punctuationReplacesOnlyTheSelectedRange() {
+        val sv = pickSettings(true)
+        armComposing("hel", at = "before ")
+        pick(sv, "hello")
+        h.editor.dropPendingSelectionEvents()
+        h.editor.appSetSelection(7, 13)
+        h.deliverSelectionEvent(sv)
+        typeKey(sv, ',')
+        assertEquals("before ,", h.editor.text)
+    }
+
+    @Test
+    fun shiftedPunctuationAfterPickDoesNotForwardDeleteTheNextWord() {
+        val sv = pickSettings(true)
+        armComposing("hel", at = "tail", cursor = 0)
+        pick(sv, "hello")
+        typeKey(sv, '!', shifted = true)
+        assertEquals("hello! tail", h.editor.text)
+        h.fourCopies().assertConsistent()
     }
 
     @Test

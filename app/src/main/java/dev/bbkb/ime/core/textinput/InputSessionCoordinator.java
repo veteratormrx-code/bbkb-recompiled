@@ -117,6 +117,7 @@ public class InputSessionCoordinator {
             // This branch skips resetInputState, so zero mCommitType here: a leftover 4 gives the
             // new field's first word an unearned auto-space.
             inputLogic.mCommitType = 0;
+            inputLogic.resetPunctuationState(true);
             if (!inputLogic.mRichInputConnection.resetConnection(editorInfo.initialSelStart, editorInfo.initialSelEnd, true)) {
                 ime.getUiUpdateHandler().postUpdateSwitchKeyboard(shouldInit, 5);
                 z2 = true;

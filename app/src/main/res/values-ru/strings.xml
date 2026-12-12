@@ -610,6 +610,8 @@
     <string name="settings_pred_force_suggestions_summary">Показывать подсказки в приложениях, которые просят их скрыть, кроме полей паролей</string>
     <string name="settings_pred_force_suggestions_title">Принудительные подсказки</string>
     <string name="settings_search_suggestions_summary">Показывать словарные слова в поиске и фильтре. Набранный текст не исправляется и не запоминается</string>
+    <string name="settings_search_pick_space_title">Пробел после выбора подсказки в поиске</string>
+    <string name="settings_search_pick_space_summary">В полях поиска и фильтрах добавлять пробел после выбора слова касанием или свайпом вверх</string>
     <string name="settings_search_suggestions_title">Подсказки в поиске</string>
     <string name="settings_uri_suggestions_summary">Показывать словарные слова в адресной строке, даже если приложение просит их скрыть. Адрес не исправляется и не запоминается</string>
     <string name="settings_uri_suggestions_title">Подсказки в адресной строке</string>

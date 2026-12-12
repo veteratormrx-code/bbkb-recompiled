@@ -120,10 +120,10 @@ class CommitController {
             separatorCommitted = true;
         }
         if (separatorCommitted) {
-            mInputLogic.mRichInputConnection.commitText(separator, 1);
+            boolean inserted = mInputLogic.mRichInputConnection.commitText(separator, 1);
             length += separator.length();
             if (request.commitType == CommitEventRecord.CommitType.MANUAL_PICK || isBatchInput) {
-                mInputLogic.mHasModifiedEvent = true;
+                mInputLogic.mHasModifiedEvent = inserted && " ".equals(separator);
             }
         }
         mInputLogic.mEventDispatcher = mInputLogic.mComposingTracker.createEventDispatcher(
@@ -148,9 +148,7 @@ class CommitController {
             }
         }
         mInputLogic.mTouchHighlightTracker.clear();
-        if (mInputLogic.mSmartPunctuationAnalyzer != null) {
-            mInputLogic.mSmartPunctuationAnalyzer.clearDumbMode();
-        }
+        mInputLogic.mSmartPunctuationAnalyzer.clearDumbMode();
         // Otherwise readers before the next-word predictions arrive (e.g. the empty-prediction
         // fallback) keep showing the committed word's suggestions.
         mInputLogic.mCurrentSuggestions = SuggestedWords.EMPTY;
@@ -219,15 +217,13 @@ class CommitController {
             separatorCommitted = true;
         }
         if (separatorCommitted) {
-            mInputLogic.mRichInputConnection.commitText(separator, 1);
+            boolean inserted = mInputLogic.mRichInputConnection.commitText(separator, 1);
             if (request.commitType == CommitEventRecord.CommitType.MANUAL_PICK) {
-                mInputLogic.mHasModifiedEvent = true;
+                mInputLogic.mHasModifiedEvent = inserted && " ".equals(separator);
             }
         }
         mInputLogic.mTouchHighlightTracker.clear();
-        if (mInputLogic.mSmartPunctuationAnalyzer != null) {
-            mInputLogic.mSmartPunctuationAnalyzer.clearDumbMode();
-        }
+        mInputLogic.mSmartPunctuationAnalyzer.clearDumbMode();
         return new CommitResult(picked.word.length(), separatorCommitted, !skipLearningAfter);
     }
 

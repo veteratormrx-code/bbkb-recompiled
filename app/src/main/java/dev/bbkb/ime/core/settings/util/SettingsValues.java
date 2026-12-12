@@ -42,6 +42,8 @@ public final class SettingsValues {
 
     public final boolean isPredictionsEnabled;
 
+    public final boolean isSearchPickSpaceEnabled;
+
     public final boolean isOnKeyPredictionsEnabled;
 
     public final boolean isEmojiPredictionsEnabled;
@@ -386,6 +388,7 @@ public final class SettingsValues {
                 && SettingsManager.isResourceNonZero(this.autoCorrectionMode, resources);
         this.isAutoCorrectionEnabledPerUserSettings = this.isAutoCorrectEnabled && !this.editorCapabilities.noAutoCorrect;
         this.isPredictionsEnabled = loadPredictionsEnabledSetting(sharedPreferences, resources);
+        this.isSearchPickSpaceEnabled = SettingsManager.isSearchPickSpaceEnabled(sharedPreferences);
         // Read before shouldShowLxxButton, which consults it.
         this.isDynamicLearningEnabled = SettingsManager.isDynamicLearningEnabled(sharedPreferences, resources);
         this.shouldShowLxxButton = shouldShowLxxButton(context);
@@ -505,6 +508,7 @@ public final class SettingsValues {
         this.keypressSoundVolume = base.keypressSoundVolume;
         this.keyPreviewPopupDismissDelay = base.keyPreviewPopupDismissDelay;
         this.isPredictionsEnabled = base.isPredictionsEnabled;
+        this.isSearchPickSpaceEnabled = base.isSearchPickSpaceEnabled;
         this.isOnKeyPredictionsEnabled = base.isOnKeyPredictionsEnabled;
         this.isEmojiPredictionsEnabled = base.isEmojiPredictionsEnabled;
         this.isEmojiAfterSpaceEnabled = base.isEmojiAfterSpaceEnabled;

@@ -696,6 +696,8 @@
     <string name="settings_pred_force_suggestions_summary">Show suggestions in apps that ask to hide them, except in password fields</string>
     <string name="settings_pred_force_suggestions_title">Force suggestions</string>
     <string name="settings_search_suggestions_summary">Show dictionary words in search and filter fields. The typed text is not corrected or learned</string>
+    <string name="settings_search_pick_space_title">Space after picking a suggestion in search</string>
+    <string name="settings_search_pick_space_summary">Add a space when you tap or flick a suggestion in search and filter fields</string>
     <string name="settings_search_suggestions_title">Suggestions in search</string>
     <string name="settings_uri_suggestions_summary">Show dictionary words in the address bar, including when the app asks to hide them. The address is not corrected or learned</string>
     <string name="settings_uri_suggestions_title">Suggestions in the address bar</string>

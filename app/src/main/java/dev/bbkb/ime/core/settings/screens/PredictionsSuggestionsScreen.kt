@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.bbkb.ime.core.settings.PrefsManager
+import dev.bbkb.ime.core.settings.util.SettingsManager
 import dev.bbkb.ime.core.suggestion.SavedEmails
 import dev.bbkb.ime.modernlexicon.PhrasePredictions
 import dev.bbkb.ime.R
@@ -99,6 +100,9 @@ fun PredictionsSuggestionsScreen(
     }
     var searchSuggestions by remember {
         mutableStateOf(prefs.getBoolean("pref_search_suggestions", true))
+    }
+    var searchPickSpace by remember {
+        mutableStateOf(SettingsManager.isSearchPickSpaceEnabled(prefs))
     }
     var uriSuggestions by remember {
         mutableStateOf(prefs.getBoolean("pref_uri_suggestions", true))
@@ -207,6 +211,18 @@ fun PredictionsSuggestionsScreen(
                     onCheckedChange = { newValue ->
                         searchSuggestions = newValue
                         prefs.edit().putBoolean("pref_search_suggestions", newValue).apply()
+                    }
+                )
+                SwitchPreference(
+                    title = context.getString(R.string.settings_search_pick_space_title),
+                    summary = context.getString(R.string.settings_search_pick_space_summary),
+                    icon = ImageVector.vectorResource(R.drawable.ic_settings_prediction),
+                    checked = searchPickSpace,
+                    enabled = searchSuggestions,
+                    modifier = Modifier.settingsSearchAnchor("pref_search_pick_space"),
+                    onCheckedChange = { newValue ->
+                        searchPickSpace = newValue
+                        prefs.edit().putBoolean(SettingsManager.PREF_SEARCH_PICK_SPACE, newValue).apply()
                     }
                 )
                 SwitchPreference(

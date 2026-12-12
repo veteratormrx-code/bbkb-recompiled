@@ -753,6 +753,13 @@ public final class SettingsManager implements SharedPreferences.OnSharedPreferen
         return sharedPreferences.getBoolean("pref_search_suggestions", true);
     }
 
+    public static final String PREF_SEARCH_PICK_SPACE = "pref_search_pick_space";
+
+    /** Independent of whether dictionary suggestions are shown in the first place. */
+    public static boolean isSearchPickSpaceEnabled(SharedPreferences sharedPreferences) {
+        return sharedPreferences.getBoolean(PREF_SEARCH_PICK_SPACE, true);
+    }
+
     /** Dictionary words in the address bar. On until the user turns it off. The address is not learned. */
     public static boolean isUriSuggestionsEnabled(SharedPreferences sharedPreferences) {
         return sharedPreferences.getBoolean("pref_uri_suggestions", true);
