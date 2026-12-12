@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-12-12T14:01:50Z",
+  "generated": "2026-12-12T16:16:26Z",
   "app": {
     "release": {
-      "versionCode": 1459,
-      "versionName": "5.1.9",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.9/bbkb-5.1.9-release.apk",
-      "sha256": "ff9d621453fa8f50bd91f17a7d7c391ac8d4d018a035bf48392a5c2aa226caeb",
-      "size": 112728603,
+      "versionCode": 1460,
+      "versionName": "5.1.10",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.10/bbkb-5.1.10-release.apk",
+      "sha256": "a0ef42fc2359b7606d98832ea75bb4c22856d217ebe8b5de8c29d30b4b52137f",
+      "size": 112728607,
       "minSdk": 26,
-      "notes": "В поиске и фильтрах после выбора подсказки ставится пробел. Его можно отключить в настройках подсказок. Точка и запятая теперь ставятся перед автоматическим пробелом."
+      "notes": "Если курсор стоит перед первой буквой слова, свайп влево теперь удаляет предыдущее слово и пробел после него. Слово справа остаётся на месте."
     }
   },
   "packs": {
