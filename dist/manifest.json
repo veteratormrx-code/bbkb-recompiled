@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-12-03T15:07:09Z",
+  "generated": "2026-12-12T11:19:44Z",
   "app": {
     "release": {
-      "versionCode": 1457,
-      "versionName": "5.1.7",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.7/bbkb-5.1.7-release.apk",
-      "sha256": "7f78c2dcf621edb942d91f37fef423dbb5d3f428c6eb5a5c1e45b85bce9fc492",
+      "versionCode": 1458,
+      "versionName": "5.1.8",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.8/bbkb-5.1.8-release.apk",
+      "sha256": "dcc9022b248bd7fd6554b7542d55e572d3e8e1b57b662f71527e623a2c365086",
       "size": 112727111,
       "minSdk": 26,
-      "notes": "Android symbol layout, long-press symbols, improved suggestions, clipboard recovery and input fixes."
+      "notes": "Подсказки на русском и английском исправляют пропущенный пробел и случайную цифру внутри слова. Выберите исправление в строке или жестом на клавиатуре."
     }
   },
   "packs": {
