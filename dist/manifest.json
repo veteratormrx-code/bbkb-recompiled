@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-12-12T11:19:44Z",
+  "generated": "2026-12-12T14:01:50Z",
   "app": {
     "release": {
-      "versionCode": 1458,
-      "versionName": "5.1.8",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.8/bbkb-5.1.8-release.apk",
-      "sha256": "dcc9022b248bd7fd6554b7542d55e572d3e8e1b57b662f71527e623a2c365086",
-      "size": 112727111,
+      "versionCode": 1459,
+      "versionName": "5.1.9",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.9/bbkb-5.1.9-release.apk",
+      "sha256": "ff9d621453fa8f50bd91f17a7d7c391ac8d4d018a035bf48392a5c2aa226caeb",
+      "size": 112728603,
       "minSdk": 26,
-      "notes": "Подсказки на русском и английском исправляют пропущенный пробел и случайную цифру внутри слова. Выберите исправление в строке или жестом на клавиатуре."
+      "notes": "В поиске и фильтрах после выбора подсказки ставится пробел. Его можно отключить в настройках подсказок. Точка и запятая теперь ставятся перед автоматическим пробелом."
     }
   },
   "packs": {
