@@ -814,8 +814,15 @@ public final class KeyboardState {
             // A plain tap, not a slide: symbol mode opens on page 0 next time.
             this.savedSymbolPageIndex = 0;
         }
+        // A second tap manually closes the symbol board.  The normal symbol-entry paths call
+        // onReturnToAlphabetFromSymbol() when they finish, but this toggle path used to leave the
+        // suggestion strip hidden after the board transition.
+        boolean wasInSymbolMode = this.currentMode == KeyboardModeState.SYMBOL;
         switchToSymbolFromAlphabet(autoCapsFlags, recapitalizeMode);
         this.symbolKeyState.onRelease();
+        if (wasInSymbolMode) {
+            this.switcherCallbacks.onReturnToAlphabetFromSymbol();
+        }
     }
 
     /** @param autoCapsFlags the auto-caps flags, {@code recapitalizeMode} the recapitalize mode */

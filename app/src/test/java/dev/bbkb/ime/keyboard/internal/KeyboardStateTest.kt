@@ -1215,6 +1215,19 @@ class KeyboardStateTest {
     }
 
     @Test
+    fun manuallyClosingSymbolBoard_restoresSuggestionStrip() {
+        startInput()
+        tapSymbolKey()
+        fake.clear()
+
+        // The same on-screen key closes the symbol board. This must restore the strip.
+        tapSymbolKey()
+
+        fake.assertCalls(RequestShiftOff, SetAlphabetKeyboard(0, NO_RECAPITALIZE), OnReturnToAlphabetFromSymbol)
+        assertFalse(state.isInSymbolMode)
+    }
+
+    @Test
     fun backspaceInSymbolMode_returnsToTheUnshiftedAlphabet() {
         startInput()
         tapSymbolKey()
