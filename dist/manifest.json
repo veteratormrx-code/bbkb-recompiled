@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generated": "2026-12-12T16:16:26Z",
+  "generated": "2026-12-16T16:44:10Z",
   "app": {
     "release": {
-      "versionCode": 1460,
-      "versionName": "5.1.10",
-      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.10/bbkb-5.1.10-release.apk",
-      "sha256": "a0ef42fc2359b7606d98832ea75bb4c22856d217ebe8b5de8c29d30b4b52137f",
+      "versionCode": 1461,
+      "versionName": "5.1.11",
+      "url": "https://github.com/veteratormrx-code/bbkb-recompiled/releases/download/v5.1.11/bbkb-5.1.11-release.apk",
+      "sha256": "b7e6c4cefc4db13e2cc8b014a863f0c4685f9ab3863f4c8ff8f21b233b386f83",
       "size": 112728607,
       "minSdk": 26,
-      "notes": "Если курсор стоит перед первой буквой слова, свайп влево теперь удаляет предыдущее слово и пробел после него. Слово справа остаётся на месте."
+      "notes": "\u0412\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b \u043f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0438 \u043f\u043e\u0441\u043b\u0435 \u0440\u0443\u0447\u043d\u043e\u0433\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0440\u0430\u0441\u043a\u043b\u0430\u0434\u043a\u0438 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432."
     }
   },
   "packs": {
