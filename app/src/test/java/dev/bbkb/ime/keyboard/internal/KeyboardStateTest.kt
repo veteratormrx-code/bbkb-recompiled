@@ -887,7 +887,7 @@ class KeyboardStateTest {
 
         tapSymbolKey()
 
-        fake.assertCalls(OnKeyRelease, RequestShiftOff, SetAlphabetKeyboard(0, NO_RECAPITALIZE))
+        fake.assertCalls(OnKeyRelease, RequestShiftOff, SetAlphabetKeyboard(0, NO_RECAPITALIZE), OnReturnToAlphabetFromSymbol)
         assertFalse(state.isInSymbolMode)
     }
 
@@ -1223,7 +1223,7 @@ class KeyboardStateTest {
         // The same on-screen key closes the symbol board. This must restore the strip.
         tapSymbolKey()
 
-        fake.assertCalls(RequestShiftOff, SetAlphabetKeyboard(0, NO_RECAPITALIZE), OnReturnToAlphabetFromSymbol)
+        fake.assertCalls(OnKeyRelease, RequestShiftOff, SetAlphabetKeyboard(0, NO_RECAPITALIZE), OnReturnToAlphabetFromSymbol)
         assertFalse(state.isInSymbolMode)
     }
 
